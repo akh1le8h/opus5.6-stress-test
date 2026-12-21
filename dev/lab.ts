@@ -6,6 +6,7 @@ const w = window as unknown as { __done?: unknown; __fail?: string };
 
 const tests: Record<string, () => Promise<{ default: (ctx: LabCtx) => Promise<unknown> }>> = {
   core: () => import('./lab-core'),
+  mat: () => import('./lab-mat'),
 };
 
 export interface LabCtx {

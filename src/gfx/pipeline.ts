@@ -56,6 +56,8 @@ export class Pipeline {
   private width = 2;
   private height = 2;
   frame = 0;
+  /** 0..1, set while the hour is being changed by hand: clouds and exposure forget the old light sooner. */
+  rush = 0;
   private debug: Pass | null = null;
   readonly prof: Profiler;
 
@@ -175,7 +177,7 @@ export class Pipeline {
       r.autoClear = false;
       this.pLinZ.render(r, this.linZ);
     });
-    if (this.clouds) P.section('clouds', () => this.clouds!.update(r, dt, this.post.age.value < 1));
+    if (this.clouds) P.section('clouds', () => this.clouds!.update(r, dt, this.post.age.value < 1 ? 1 : this.rush));
     this.previous.value = this.post.history.read.texture;
     P.section('gi', () => this.gi.render(r));
     P.section('lighting', () => {
@@ -197,7 +199,7 @@ export class Pipeline {
     });
     P.section('post', () => {
       this.post.resolve(r);
-      this.post.output(r, target, dt);
+      this.post.output(r, target, dt, this.rush);
     });
     this.debug?.render(r, target);
     this.camera.projectionMatrix.copy(this.unjittered);

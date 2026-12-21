@@ -317,9 +317,9 @@ export class Post {
   }
 
   /** Meters, blooms and writes the picture. */
-  output(r: Renderer, target: RT | null, dt: number) {
+  output(r: Renderer, target: RT | null, dt: number, rush = 0) {
     this.pMeter.render(r, this.meterRT);
-    this.adaptRate.value = this.age.value < 3 ? 1 : 1 - Math.exp(-dt * 1.6);
+    this.adaptRate.value = this.age.value < 3 ? 1 : Math.max(1 - Math.exp(-dt * 1.6), rush * 0.5);
     this.texExp.value = this.exposure.read.texture;
     this.pAdapt.render(r, this.exposure.write);
     this.exposure.swap();

@@ -16,17 +16,11 @@ import { BOTH, SIDE, type Goals, type Human } from './human';
 import { PLACES, route, type Place } from './nav';
 import { Person } from './people';
 import type { FurMesh, PeopleMesh, Who } from './peoplegen';
+import { taskAt, type Task } from './chronicle';
 
 export type PersonData = { body: PeopleMesh; fur: FurMesh };
 export type Sound = 'step' | 'sweep' | 'stir' | 'haul' | 'peg' | 'light' | 'cloth';
-type Task = 'sleep' | 'table' | 'boat' | 'mend' | 'bench' | 'cook' | 'hang' | 'take' | 'sweep' | 'light';
 
-/** When each task begins. */
-export const DAY: Record<Who, [number, Task][]> = {
-  him: [[0, 'sleep'], [5.7, 'table'], [6.9, 'boat'], [8.1, 'mend'], [11.3, 'boat'], [12.2, 'table'], [13.2, 'mend'], [15.4, 'boat'], [16.4, 'mend'], [18.5, 'bench'], [19.85, 'table'], [22.3, 'sleep']],
-  her: [[0, 'sleep'], [5.4, 'cook'], [6.9, 'table'], [7.4, 'hang'], [8.7, 'sweep'], [10, 'bench'], [11, 'cook'], [12.2, 'table'], [13.2, 'sweep'], [14.4, 'bench'], [15.8, 'cook'], [17.2, 'sweep'], [18.05, 'take'], [18.55, 'bench'], [19.8, 'light'], [20.05, 'cook'], [20.7, 'table'], [22.3, 'sleep']],
-};
-const taskAt = (who: Who, h: number): Task => { let t = DAY[who][0][1]; for (const [at, k] of DAY[who]) if (h >= at) t = k; return t; };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const bearing = (dx: number, dz: number) => Math.atan2(-dz, dx);
@@ -133,6 +127,8 @@ export class Couple {
   private hour = -99;
   private lit = false;
   private bucket: { at: THREE.Vector3; yaw: number } | null = null;
+  /** Where they stand or sit, to walk around them. */
+  readonly where = [{ x: 0, y: -60, z: 0 }, { x: 0, y: -60, z: 0 }];
   /** Sounds made by hands and feet. */
   onSound: ((s: Sound, at: THREE.Vector3, gain: number) => void) | null = null;
 
@@ -376,6 +372,7 @@ export class Couple {
       }
       if (A.update(dt, player, steps(w))) { if (!A.queue.length) A.queue.push(...this.plan(w, A.task!)); A.next(false, steps(w)); A.update(0, player, steps(w)); }
     }
+    [this.a.him, this.a.her].forEach((A, i) => { const w = this.where[i], h = A.h.hips; w.x = h.x; w.z = h.z; w.y = A.task === 'sleep' ? -60 : h.y - A.h.standing; });
     this.props();
     this.him.commit(this.cut); this.her.commit(this.cut);
     this.cut = false;

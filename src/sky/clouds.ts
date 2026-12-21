@@ -183,9 +183,10 @@ export class Clouds {
     this.res.value.set(w, h);
   }
 
-  update(r: Renderer, dt: number, reset: boolean) {
+  /** `rush` 0..1: how much of the old light to forget, when the hour is being changed by hand. */
+  update(r: Renderer, dt: number, rush: number) {
     this.drift.value += dt * 0.0062;
-    this.fresh.value = reset ? 1 : 0;
+    this.fresh.value = rush;
     this.hist.value = this.acc.read.texture;
     this.pass.render(r, this.acc.write);
     this.acc.swap();

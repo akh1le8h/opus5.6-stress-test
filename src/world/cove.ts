@@ -36,6 +36,7 @@ import type { MeshData } from './mesher';
 import { Prints } from './prints';
 import { drawSolids, Rocks } from './rocks';
 import { plantScrub } from './scrub';
+import { Solids } from './solids';
 import { Surfaces } from './surfaces';
 import { Terrain } from './terrain';
 import { plantTree } from './tree';
@@ -49,12 +50,13 @@ export class Cove {
   /** Where the visitor stands; animals and people react to it, not to a free camera. */
   readonly player = new THREE.Vector3(0, -60, 0);
   private envHour = -1;
+  private lastHour = -99;
   private envWait = 0;
 
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life, readonly couple: Couple, readonly sound: Soundscape,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life, readonly couple: Couple, readonly sound: Soundscape, readonly floor: Floor, readonly solids: Solids,
   ) {
     couple.onSound = (s, at, g) => sound.act(s, at, g);
     life.gulls.onCry = (at) => sound.gull(at);
@@ -102,7 +104,8 @@ export class Cove {
     surf.init(r, drawSolids(r, [rocks.mesh.geometry], q.surfCells));
 
     await progress('Growing the old tree', 0.55);
-    plantTree(await treeData, new THREE.Vector3(TREE.x, ground.at(TREE.x, TREE.z), TREE.z), 'oak', surfaces, pipe.opaque, pipe.shadows, 0.2);
+    const tree = await treeData;
+    plantTree(tree, new THREE.Vector3(TREE.x, ground.at(TREE.x, TREE.z), TREE.z), 'oak', surfaces, pipe.opaque, pipe.shadows, 0.2);
 
     plantScrub(ground, await shrubData, surfaces, pipe.opaque, pipe.shadows, q.clutter);
     sowFlowers(ground, pipe.opaque, pipe.shadows, q.clutter);
@@ -145,7 +148,7 @@ export class Cove {
 
     await progress('Waking the gulls', 0.68);
     const life = new Life(ground, surf, pipe, parts, await catData, q);
-    const folk = await folkData, couple = new Couple(new Floor(ground, parts), home, prints, surfaces, pipe, folk[0], folk[1], q);
+    const folk = await folkData, floor = new Floor(ground, parts), solids = new Solids(floor, tree.bark, 0, ground.at(TREE.x, TREE.z)), couple = new Couple(floor, home, prints, surfaces, pipe, folk[0], folk[1], q);
 
     // Let the sea settle into its rhythm before anyone looks.
     for (let i = 0; i < 260; i++) {
@@ -156,14 +159,19 @@ export class Cove {
     const sound = new Soundscape(soundData);
     await soundData;
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life, couple, sound);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life, couple, sound, floor, solids);
 
   }
+
+  /** Height of the sea at a point: the swell that is rolling in. */
+  tide(x: number, z: number) { return swellAt(x, z, this.surf.now); }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
   update(dt: number) {
     const { r, pipe } = this;
     this.hour = (this.hour + dt * this.flow + 24) % 24;
+    const jump = Math.abs(this.hour - this.lastHour); this.lastHour = this.hour;
+    pipe.rush = Math.max(Math.min(1, Math.min(jump, 24 - jump) * 6), pipe.rush > 0.02 ? pipe.rush * 0.8 : 0);
     setHour(this.hour);
     this.terrain.clip.update(pipe.camera.position);
     this.water.update(pipe.camera.position);

@@ -1,38 +1,72 @@
 import * as THREE from 'three/webgpu';
 import { createRenderer } from './gfx/renderer';
 import { Pipeline } from './gfx/pipeline';
+import { U } from './gfx/frame';
 import { FULL, PREVIEW } from './app/quality';
 import { SPOTS } from './app/spots';
+import { Input } from './app/input';
+import { Player } from './app/player';
+import { Interface } from './app/ui';
 import { Cove } from './world/cove';
+import { installBench } from './app/bench';
 
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(location.search), bench = params.has('bench');
+/** Hours that pass per second when time is let go: a day in an hour. */
+const FLOW = 1 / 150;
 
-/** Hooks for the screenshot tool. */
-interface Bench {
-  ready: boolean;
-  backend: string;
-  adapter: string;
-  spots: string[];
-  go(name: string, hour?: number): void;
-  /** Free camera: eye, target, hour, field of view. */
-  look(v: number[]): void;
-  /** Camera that rides along with an animal: kind, index, offset ahead/up/side, hour, field of view. */
-  follow(kind: string, i: number, v: number[]): void;
-  frames(n: number): Promise<void>;
-  /** Generated fragment and vertex code of a G-buffer material, for debugging. */
-  shader(material: string): Promise<{ fragmentShader: string | null; vertexShader: string | null }>;
-  /** Starts sound and reports loudness, sampled over a second. */
-  sound(): Promise<unknown>;
-  stats(): { calls: number; triangles: number; gpu: Record<string, number> };
-}
-declare global { interface Window { __drift?: Bench; __driftError?: string } }
+interface Kept { quality?: 'full' | 'preview'; flow?: boolean; sound?: boolean; at?: number[]; hour?: number; resume?: boolean }
+const kept: Kept = (() => { try { return JSON.parse(sessionStorage.getItem('drift') ?? '{}') as Kept; } catch { return {}; } })();
+const keep = (k: Kept) => { Object.assign(kept, k); try { sessionStorage.setItem('drift', JSON.stringify(kept)); } catch { /* private mode: nothing is remembered */ } };
 
 async function boot() {
-  const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const { renderer, info } = await createRenderer(canvas, { forceWebGL: params.get('gl') === 'webgl' });
-  const quality = params.get('q') === 'preview' ? PREVIEW : FULL;
-  const pipe = new Pipeline(renderer, quality, params.has('bench'));
-  const cove = await Cove.create(renderer, pipe, quality, () => new Promise((res) => setTimeout(res)));
+  const canvas = document.getElementById('view') as HTMLCanvasElement, layer = document.getElementById('ui')!;
+  const input = new Input(canvas, layer);
+  const wanted = (params.get('q') as 'full' | 'preview' | null) ?? kept.quality ?? (input.touch ? 'preview' : 'full');
+  let mode: 'title' | 'walk' | 'menu' | 'photo' = 'title', flow = kept.flow ?? true, sound = kept.sound ?? true, shoot = false;
+  let cove: Cove | null = null, player: Player | null = null;
+
+  const go = (m: typeof mode) => {
+    const was = mode; mode = m; input.on = m === 'walk' || m === 'photo';
+    if (!cove || !player) return;
+    if (m === 'photo') { player.takeOff(); ui.photoMode(true); input.lock(); }
+    else if (was === 'photo') ui.photoMode(false);
+    ui.menuOpen(m === 'menu');
+    if (m === 'walk') { canvas.focus({ preventScroll: true }); if (was !== 'title' || !input.touch) input.lock(); } else if (m === 'menu') input.release();
+  };
+  const switchTo = (q: 'full' | 'preview') => {
+    // Buffers, meshes and textures all differ between the two, so the page starts again where you stood.
+    if (player) keep({ at: [player.feet.x, player.feet.y, player.feet.z, player.yaw, player.pitch], hour: cove!.hour, resume: mode !== 'title' });
+    keep({ quality: q }); const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u);
+  };
+  const ui = new Interface(layer, {
+    enter: () => { if (sound) void cove?.sound.start(); ui.enter(); go('walk'); },
+    hour: (h) => { if (cove) cove.hour = h; }, flow: (on) => { flow = on; keep({ flow }); },
+    sound: (on) => { sound = on; keep({ sound }); if (on) void cove?.sound.start(); cove?.sound.set(1, !on); },
+    quality: (q) => { if (q !== wanted) switchTo(q); }, photo: (on) => go(on ? 'photo' : 'walk'), close: () => go('walk'), open: () => go('menu'), save: () => (shoot = true),
+  }, input.touch, { flow, sound, quality: wanted });
+  if (bench) layer.hidden = true;
+  input.onKey = (k) => {
+    if (mode === 'title') return;
+    if (k === 'KeyP') go(mode === 'photo' ? 'walk' : 'photo');
+    else if (k === 'Escape') go(mode === 'walk' ? 'menu' : 'walk');
+    else if (k === 'Enter' && mode === 'photo') shoot = true;
+    else if (k === 'KeyM') { sound = !sound; keep({ sound }); if (sound) void cove?.sound.start(); cove?.sound.set(1, !sound); layer.querySelector<HTMLInputElement>('.sound')!.checked = sound; }
+  };
+  input.onRelease = () => { if (mode === 'walk') go('menu'); else if (mode === 'photo') go('walk'); };
+
+  let made: Awaited<ReturnType<typeof createRenderer>>;
+  try { made = await createRenderer(canvas, { forceWebGL: params.get('gl') === 'webgl' }); } catch (e) {
+    console.info('No graphics', e);
+    ui.failed('This browser could not start 3D graphics.', 'Drift needs WebGPU or WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.');
+    window.__driftError = String(e); return;
+  }
+  const { renderer, info } = made, quality = wanted === 'preview' ? PREVIEW : FULL;
+  const pipe = new Pipeline(renderer, quality, bench);
+  let failing = false;
+  try {
+    cove = await Cove.create(renderer, pipe, quality, (label, f) => { ui.progress(label, f); return new Promise((res) => setTimeout(res)); });
+  } catch (e) { failing = true; ui.failed('The cove could not be built.', 'The graphics card ran out of room or lost its connection. Close other tabs that use 3D, then reload, or choose Preview below.'); throw e; }
+  const C = cove;
 
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -43,59 +77,53 @@ async function boot() {
     w = Math.max(2, Math.round((w * k) / 2) * 2); h = Math.max(2, Math.round((h * k) / 2) * 2);
     pipe.setSize(w, h);
     pipe.post.outRes.value.set(innerWidth * dpr, innerHeight * dpr);
+    // Upright phones need a taller view to feel as wide.
+    if (player) player.fov = innerWidth < innerHeight ? 72 : 58;
   };
+
+  player = new Player({ floor: C.floor, solids: C.solids, sea: (x, z) => C.tide(x, z), people: C.couple.where, onStep: (x, z, heading, left, on, gain) => { if (on === 'sand') C.prints.step(x, z, heading, left, 1); C.sound.footstep(on, gain); } });
+  const first = SPOTS['cove-wide'];
+  if (kept.at) { const [x, y, z, yaw, pitch] = kept.at; player.put(x, z, yaw, pitch, y); } else { player.put(first.x, first.z, 0); player.lookAt(...first.look); }
+  C.hour = kept.hour ?? first.hour;
   resize();
+  if (innerWidth < innerHeight && innerWidth <= 860) player.dip = -0.42;
   addEventListener('resize', resize);
 
-  let chase: { kind: string; i: number; v: number[] } | null = null;
-  const go = (name: string, at?: number) => {
-    chase = null;
-    const s = SPOTS[name];
-    const y = s.y ?? Math.max(cove.ground.at(s.x, s.z), 0) + (s.eye ?? 1.65);
-    pipe.camera.position.set(s.x, y, s.z);
-    pipe.camera.fov = s.fov ?? 62;
-    pipe.camera.lookAt(new THREE.Vector3(...s.look));
-    cove.hour = at ?? s.hour;
-  };
-  go(params.get('spot') ?? 'cove-wide');
-  cove.flow = Number(params.get('flow') ?? 0);
-
-  let time = 0, last = performance.now();
-  let waiting: { n: number; res: () => void }[] = [];
+  let time = 0, last = performance.now(), slow = 0, seen = 0, told = false;
+  if (params.has('test')) Object.assign(window, { __play: { player, cove: C, pipe, get mode() { return mode; } } });
+  const tests = bench ? installBench(C, pipe, renderer, info) : null;
   renderer.info.autoReset = false;
   renderer.setAnimationLoop(() => {
-    const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
-    last = now;
-    time += dt;
-    if (chase) {
-      const m = chase.kind === 'him' || chase.kind === 'her' ? cove.couple[chase.kind].human.pose.root : cove.life.find(chase.kind, chase.i), [a, u, s] = chase.v;
-      if (m) { const p = new THREE.Vector3().setFromMatrixPosition(m), f = new THREE.Vector3(1, 0, 0).transformDirection(m), q = new THREE.Vector3(-f.z, 0, f.x); pipe.camera.position.copy(p).addScaledVector(f, a).addScaledVector(q, s).add(new THREE.Vector3(0, u, 0)); pipe.camera.lookAt(p.setY(p.y + (chase.v[5] ?? 0))); pipe.post.focus.value = pipe.camera.position.distanceTo(p); }
-    }
+    if (failing) return;
+    const now = performance.now(), real = (now - last) / 1000, dt = Math.min(real, 0.1);
+    last = now; time += dt;
+    const w = input.take(), cam = pipe.camera;
+    if (tests) tests.before(); else if (mode === 'photo') player!.fly(dt, w, cam); else player!.walk(dt, w, cam);
+    if (mode !== 'title') player!.dip *= Math.exp(-dt * 3.2);
+    C.flow = tests ? tests.flow : mode === 'walk' || mode === 'photo' ? (flow ? FLOW : 0) : 0;
+    C.player.copy(tests || mode === 'title' || mode === 'photo' ? NOWHERE : player!.head);
+    // Eyes keep more in focus than a camera does; photo mode is the camera.
+    pipe.post.fstop.value = !tests && mode !== 'photo' ? 11 : 4;
     pipe.begin(dt, time);
-    cove.update(dt);
+    C.update(dt);
+    if (!tests) { ui.time(C.hour); ui.night((U.night.value as number) > 0.45); }
     renderer.info.reset();
     pipe.render(dt);
-    waiting = waiting.filter((w) => { if (--w.n > 0) return true; w.res(); return false; });
+    if (shoot) { shoot = false; canvas.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `drift-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); ui.note('Picture saved to your downloads.', 2.5); }, 'image/png'); }
+    tests?.after();
+    // Say so once if this machine is struggling, and what helps.
+    if (!tests && mode === 'walk' && !told && document.visibilityState === 'visible') {
+      seen += real; slow += 1;
+      if (seen > 6) { told = true; const fps = slow / seen; if (fps < 14) ui.note(quality === FULL ? `This runs at ${Math.max(1, Math.round(fps))} frames a second here. Preview is lighter. On a laptop with two graphics chips, setting the browser to High performance in the system's graphics settings helps most.` : `This runs at ${Math.max(1, Math.round(fps))} frames a second here. On a laptop with two graphics chips, set the browser to High performance in the system's graphics settings.`, 24, quality === FULL ? { label: 'Switch to Preview', run: () => switchTo('preview') } : undefined); }
+    }
   });
-  window.__drift = {
-    ready: true, backend: info.backend, adapter: info.adapter, spots: Object.keys(SPOTS), go,
-    follow: (kind, i, v) => { chase = { kind, i, v }; cove.hour = v[3]; pipe.camera.fov = v[4]; },
-    look: ([x, y, z, tx, ty, tz, hour, fov]) => {
-      chase = null; pipe.post.focus.value = 0;
-      pipe.camera.position.set(x, y, z);
-      pipe.camera.fov = fov || 55;
-      pipe.camera.lookAt(tx, ty, tz);
-      cove.hour = hour;
-    },
-    frames: (n) => new Promise((res) => { waiting.push({ n, res }); }),
-    shader: (name) => {
-      const o = pipe.opaque.children.find((c) => ((c as THREE.Mesh).material as THREE.Material).name === name)!;
-      renderer.setRenderTarget(pipe.gbuffer);
-      return renderer.debug.getShaderAsync(pipe.opaque, pipe.camera, o);
-    },
-    sound: async () => { await cove.sound.start(); const b: number[][] = []; const l: { rms: number; peak: number; voices: number; state: string }[] = []; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 90)); l.push(cove.sound.level()); b.push(cove.sound.bands()); } const m = (f: (q: (typeof l)[0]) => number) => l.reduce((a, q) => a + f(q), 0) / l.length; return { state: l[39].state, rms: +m((q) => q.rms).toFixed(4), min: +Math.min(...l.map((q) => q.rms)).toFixed(4), max: +Math.max(...l.map((q) => q.rms)).toFixed(4), peak: +Math.max(...l.map((q) => q.peak)).toFixed(3), voices: Math.max(...l.map((q) => q.voices)), octavesFrom63Hz: b[0]?.map((_, i) => Math.round(b.reduce((s, q) => s + q[i], 0) / b.length)).join(' ') }; },
-    stats: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, gpu: { ...pipe.prof.ms } }),
-  };
+  renderer.onDeviceLost = ((i: { message?: string }) => { failing = true; console.info('Graphics connection lost', i?.message); layer.hidden = false; ui.note('The graphics card dropped its connection. Reload to go on.', 3600, { label: 'Reload', run: () => location.reload() }); }) as typeof renderer.onDeviceLost;
+
+  // Draw a few frames behind the page before showing the way in.
+  await new Promise((res) => setTimeout(res, 350));
+  ui.ready();
+  if (kept.resume) { keep({ resume: false }); ui.enter(); go('menu'); }
 }
+const NOWHERE = new THREE.Vector3(0, -60, 0);
 
 boot().catch((e) => { console.error(e); window.__driftError = String((e as Error).stack); });

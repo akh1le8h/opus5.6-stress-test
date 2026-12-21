@@ -264,7 +264,7 @@ export class Fireflies {
     const c = a.xyz.add(vec3(sin(t.mul(0.31).add(s)).mul(0.9).add(sin(t.mul(0.83).add(s.mul(2))).mul(0.35)), sin(t.mul(0.47).add(s.mul(1.7))).mul(0.32), sin(t.mul(0.27).add(s.mul(3.1))).mul(0.9).add(sin(t.mul(0.71).add(s.mul(0.7))).mul(0.35)))).toVar();
     const view = normalize(U.camPos.sub(c)), x = normalize(cross(vec3(0, 1, 0), view)), y = cross(view, x), dist = c.sub(U.camPos).length();
     // Never thinner than a pixel or so; the glow, not the size, carries it.
-    const size = max(float(0.05), dist.mul(U.tanHalfFov).mul(U.invRes.y).mul(5));
+    const size = max(float(0.034), dist.mul(U.tanHalfFov).mul(U.invRes.y).mul(5));
     const blink = smoothstep(0.35, 1.0, sin(t.mul(1.35).add(s.mul(5)))).mul(smoothstep(-0.2, 0.6, sin(t.mul(0.41).add(s.mul(9)))));
     const q = varying(p), k = varying(blink.mul(this.on).mul(float(0.0025).div(size.mul(size)).min(1)));
     const m = new THREE.NodeMaterial();

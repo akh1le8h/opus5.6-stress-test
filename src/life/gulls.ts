@@ -149,7 +149,7 @@ export class Gulls {
     const r = this.r;
     this.birds = Array.from({ length: count }, (_, i): Bird => {
       const standing = i < Math.min(3, count - 2);
-      return { at: standing ? perches[i].clone() : new THREE.Vector3(r.range(-24, 0), r.range(6, 13), r.range(-18, 16)), vel: new THREE.Vector3(7, 0, 0), mode: standing ? 'stand' : 'soar', t: 0, until: r.range(12, 45), ring: r.range(9, 19), phase: r.range(0, 6.28), high: r.range(6, 13), perch: standing ? i : -1, beat: r.range(0, 6), power: 0, yaw: r.range(2.2, 4.2), look: 0, lookTo: 0, size: r.range(0.94, 1.08), bank: 0 };
+      return { at: standing ? perches[i].clone() : new THREE.Vector3(r.range(-24, 0), r.range(6, 13), r.range(-18, 16)), vel: new THREE.Vector3(7, 0, 0), mode: standing ? 'stand' : 'soar', t: 0, until: i === 1 ? 110 : r.range(12, 45), ring: r.range(9, 19), phase: r.range(0, 6.28), high: r.range(6, 13), perch: standing ? i : -1, beat: r.range(0, 6), power: 0, yaw: i === 1 ? 4.05 : r.range(2.2, 4.2), look: 0, lookTo: 0, size: r.range(0.94, 1.08), bank: 0 };
     });
     this.fly = new Herd('gullfly', flyer(), this.birds.map(() => new Pose(FLY)), (i) => plumage(i, true), scene, shadows, { cascades: [1, 2, 3] });
     this.stand = new Herd('gull', stander(), this.birds.map(() => new Pose(STAND)), (i) => plumage(i, false), scene, shadows, { cascades: [0, 1, 2] });
@@ -173,6 +173,7 @@ export class Gulls {
         const a = time * (6.8 / b.ring) * 0.55 + b.phase, cx = -9 + 5 * Math.sin(time * 0.05 + b.phase), cz = -2 + 7 * Math.cos(time * 0.037 + b.phase);
         if (b.mode === 'soar') {
           want.set(cx + Math.cos(a) * b.ring, b.high + 1.6 * Math.sin(time * 0.21 + b.phase), cz + Math.sin(a) * b.ring).sub(b.at).multiplyScalar(0.9).clampLength(5.5, 9.5);
+          if (night > 0.45) b.until = Math.min(b.until, b.t + 4);
           if (b.t > b.until) { const p = this.free(); b.t = 0; b.until = r.range(14, 40); if (p >= 0 && this.perches[p].distanceTo(player) > 6) { b.mode = 'land'; b.perch = p; } }
           if (r.next() < dt * 0.035 && night < 0.3) this.onCry?.(b.at);
         } else if (b.mode === 'leave') {

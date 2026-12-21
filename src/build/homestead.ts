@@ -6,7 +6,7 @@ import type { Pipeline } from '../gfx/pipeline';
 import type { Renderer } from '../gfx/pass';
 import { Probes } from '../gfx/probes';
 import type { Shadows } from '../gfx/shadows';
-import { abs, float, If, max, smoothstep, vec3, type N } from '../gfx/tsl';
+import { abs, float, If, max, smoothstep, step, vec3, type N } from '../gfx/tsl';
 import { Voxels } from '../gfx/voxels';
 import type { Atmosphere } from '../sky/atmosphere';
 import type { EnvMap } from '../sky/envmap';
@@ -86,7 +86,10 @@ export class Homestead {
     this.lantern = this.lamps.add(hutToWorld([PORCH_LANTERN[0], PORCH_LANTERN[1] + 0.11, PORCH_LANTERN[2]]), [1, 0.52, 0.2]);
     this.lantern.map = 1;
     this.fire = this.lamps.add(hutToWorld([1.83, 0.3, -2.6]), [1, 0.36, 0.09]);
-    this.probes = new Probes(vox, this.lamps, shadows, env, [21, 8, 21], 0.62, q.probeRays);
+    this.probes = new Probes(vox, this.lamps, shadows, env, [21, 8, 21], 0.62, q.probeRays, {
+      within: this.within,
+      open: (p) => { const h = inHut(p).toVar(); return smoothstep(1.1, 0.5, abs(h.x.add(W))).mul(smoothstep(0.95, 0.55, abs(h.z.sub(0.75)))).mul(smoothstep(2.4, 2.0, h.y)); },
+    });
 
     // ---- glass, flames, smoke
     const g: GlassShape = { pos: [], nor: [], uv: [], idx: [] };
@@ -110,6 +113,9 @@ export class Homestead {
     for (const l of [this.lamp, this.lantern]) if (l.power > 0.001) this.shadows.renderLamp(r, l.map!, l.pos.value);
     this.probes.update(r);
   }
+
+  /** 1 inside the room's four walls and roof. */
+  readonly within = (p: N): N => { const h = inHut(p).toVar(); return step(abs(h.x), W + 0.06).mul(step(abs(h.z), D + 0.06)).mul(step(-0.05, h.y)).mul(step(h.y, float(3.94).sub(abs(h.x).mul(0.49)))); };
 
   /** Dust hanging in the room; it shows the beams from the windows. */
   readonly air = (p: N): { density: N; ambient: N; indoor: N } => {

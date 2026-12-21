@@ -31,6 +31,17 @@ function look(p: N, n: N, loc: N, col: N, ao: N, soil: N): Surface {
     nn.assign(normalize(n.add(f.xyz.sub(0.5).mul(0.13))));
     rough.assign(mix(float(0.46), float(0.62), f.x)); f0.assign(0.028); trans.assign(1.1);
   });
+  If(is(T.face), () => {
+    // Weathered skin: lines across the brow, crow's feet from the corners of the eyes, fine creases on the cheeks.
+    const side = abs(loc.z).toVar(), w1 = noiseTex(loc.zy.mul(vec2(9, 17))).x.sub(0.5);
+    const brow = sin(loc.y.add(w1.mul(0.006)).mul(6.2832 / 0.0088)).mul(smoothstep(0.036, 0.044, loc.y)).mul(smoothstep(0.076, 0.064, loc.y)).mul(smoothstep(0.045, 0.065, loc.x)).mul(smoothstep(0.052, 0.03, side));
+    const eye = vec2(side.sub(0.044), loc.y.sub(0.001)).toVar(), r = length(eye).toVar(), feet = sin(atan(eye.y, eye.x).mul(8.5).add(w1.mul(5))).mul(smoothstep(0.003, 0.008, r)).mul(smoothstep(0.03, 0.014, r)).mul(step(0, eye.x)).mul(smoothstep(0.02, 0.045, loc.x));
+    const crease = noiseTex(vec2(loc.y.mul(5), side.mul(26).add(loc.x.mul(8)))).x.sub(0.5);
+    alb.mulAssign(f.x.mul(0.2).add(0.9)).mulAssign(m.x.mul(0.18).add(0.91)).mulAssign(float(1).sub(max(brow.negate(), 0).mul(0.14))).mulAssign(float(1).sub(max(feet.negate(), 0).mul(0.16)));
+    alb.assign(mix(alb, alb.mul(vec3(1.02, 0.72, 0.66)), smoothstep(0.5, 0.75, m.y).mul(0.4)));
+    nn.assign(normalize(n.add(f.xyz.sub(0.5).mul(0.17)).add(vec3(0, brow.mul(0.2).add(crease.mul(0.16)), 0)).add(vec3(0, feet.mul(0.17), 0))));
+    rough.assign(mix(float(0.44), float(0.64), f.x)); f0.assign(0.028); trans.assign(1.1);
+  });
   If(is(T.knit).or(is(T.rib)), () => {
     const R = mix(float(0.052), float(0.1547), wide).toVar(), u = ang.mul(R).toVar(), v = loc.y.toVar(), rib = is(T.rib), e = 0.0009;
     const H = (du: number, dv: number): N => select(rib, ribs(u.add(du)), gansey(u.add(du), v.add(dv), 0.054));

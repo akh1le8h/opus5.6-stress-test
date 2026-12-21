@@ -87,7 +87,7 @@ export class Cove {
     const clouds = new Clouds(atm, pipe.linZ, q.cloudSteps);
     clouds.bake(r);
     pipe.clouds = clouds;
-    const env = new EnvMap(r, atm, (d) => clouds.march(d, float(0.5), 30, 4));
+    const env = new EnvMap(r, atm, (d) => clouds.march(d, float(0.5), 44, 4));
     const surf = new Surf(q.surfCells, q.surfCells * 2, (xz) => ground.heightAt(xz));
     const sea = new WindSea(4.2, new THREE.Vector2(0.94, -0.34), [0.55, 0.8, 0.9]);
     const caustics = new Caustics(sea, q.causticGrid);
@@ -131,7 +131,7 @@ export class Cove {
         const direct = exp(ext.mul(deep.div(cosr)).negate()).mul(enter).mul(caustics.at(wp, deep));
         return { direct: mix(vec3(1), direct, under), sky: mix(vec3(1), exp(ext.mul(deep.mul(1.25)).negate()).mul(0.93), under) };
       },
-      probes: { at: (p, n, v) => home.probes.at(p, n, v), inside: (p) => home.lamps.vox.inside(p, 1.2) },
+      probes: { at: (p, n, v) => home.probes.at(p, n, v), inside: (p) => max(home.lamps.vox.inside(p, 1.2), home.within(p)) },
       local: (f) => home.lamps.shade(f.p, f.n, f.V, f.albedo, f.rough, f.f0, f.trans, q.lampSteps),
       reflections: (q2, wp, R, rough) => {
         const out = vec4(0).toVar();

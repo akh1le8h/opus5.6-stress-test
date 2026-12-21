@@ -30,7 +30,8 @@ export class Probes {
   private readonly o: THREE.Vector3;
   private age = 0;
 
-  constructor(readonly vox: Voxels, lamps: Lamps, shadows: Shadows, env: EnvMap, private readonly dim: [number, number, number], private readonly gap: number, R: number) {
+  constructor(readonly vox: Voxels, lamps: Lamps, shadows: Shadows, env: EnvMap, private readonly dim: [number, number, number], private readonly gap: number, R: number,
+    /** 1 inside the room; light is not shared through its walls. `open` is 1 around the doorway, where it may be. */ private readonly room?: { within: (p: N) => N; open: (p: N) => N }) {
     const [PX, PY, PZ] = dim, cols = PX * PY, count = cols * PZ, b = vox.box;
     this.o = new THREE.Vector3(b.x0 + (b.nx * b.s - (PX - 1) * gap) / 2, b.y0 + (b.ny * b.s - (PY - 1) * gap) / 2, b.z0 + (b.nz * b.s - (PZ - 1) * gap) / 2);
     this.rays = makeRT(R, count, { filter: 'nearest', name: 'probe.rays' });
@@ -101,6 +102,7 @@ export class Probes {
       const q = p.add(n.mul(0.2)).add(v.mul(0.05)).toVar();
       const g = q.sub(o).div(this.gap).toVar(), base = clamp(floor(g), vec3(0), vec3(PX - 2, PY - 2, PZ - 2)).toVar(), f = clamp(g.sub(base), 0, 1).toVar();
       const sum = vec3(0).toVar(), ws = float(1e-5).toVar(), en = octEncode(n).toVar();
+      const side = this.room ? this.room.within(q).toVar() : float(0), strict = this.room ? this.room.open(q).oneMinus().toVar() : float(0);
       const at = (c: N, e: N, k: number): N => vec2(c.x.add(c.y.mul(PX)), c.z).mul(k + 2).add(1).add(e.mul(k)).div(vec2(cols * (k + 2), PZ * (k + 2)));
       for (let i = 0; i < 8; i++) {
         const off = vec3(i & 1, (i >> 1) & 1, i >> 2), c = base.add(off).toVar();
@@ -110,6 +112,7 @@ export class Probes {
         const cheb = select(gapv.lessThan(0), float(1), pow(va.div(va.add(gapv.mul(gapv))), 3));
         const face = dot(normalize(pp.sub(p)), n).mul(0.5).add(0.5).toVar();
         const w = face.mul(face).add(0.08).mul(max(cheb, 0.0002)).toVar();
+        if (this.room) w.mulAssign(float(1).sub(abs(this.room.within(pp).sub(side)).mul(strict).mul(0.9995)));
         w.assign(select(m.x.lessThan(0.03).or(m.z.greaterThan(0.3)), float(1e-5), w).mul(tri.x.mul(tri.y).mul(tri.z).add(0.002)));
         sum.addAssign(this.tIrr.sample(at(c, en, IN)).level(0).xyz.mul(w)); ws.addAssign(w);
       }

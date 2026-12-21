@@ -327,7 +327,7 @@ function porchThings(k: Kit, nets: NetShape[]) {
   k.at([-W - 0.36, 0, -3.62], 0.5, () => basket(k, 0.2, 0.24, 1.15, true));
   k.at([-W - 0.95, 0, -3.66], 0, () => bucket(k, 0.15, 0.27, true));
   // Flowerpots by the steps.
-  for (const [x, z, R] of [[-W - 1.86, 1.95, 0.12], [-W - 1.84, 2.28, 0.09], [-W - 1.86, -0.62, 0.11]]) k.at([x, 0, z], 0, () => { k.lathe([[0, 0], [R * 0.7, 0], [R, R * 1.5], [R * 1.1, R * 1.52], [R * 1.1, R * 1.75], [R * 0.95, R * 1.75], [R * 0.9, R * 1.5], [0, R * 1.45]], { kind: K.terracotta, col: [1, 1, 1] }, { seg: 24 }); plant(k, R); });
+  for (const [x, z, R] of [[-W - 1.86, 1.95, 0.12], [-W - 1.84, 2.28, 0.09], [-W - 1.86, -0.3, 0.11]]) k.at([x, 0, z], 0, () => { k.lathe([[0, 0], [R * 0.7, 0], [R, R * 1.5], [R * 1.1, R * 1.52], [R * 1.1, R * 1.75], [R * 0.95, R * 1.75], [R * 0.9, R * 1.5], [0, R * 1.45]], { kind: K.terracotta, col: [1, 1, 1] }, { seg: 24 }); plant(k, R); });
   // Lantern by the door, on an iron hook from the plate; floats and a net along the wall.
   k.tube([[-W - 1.05, roofY(-W - 1.05) - 0.1, 0.75], [-W - 1.05, 2.02, 0.75]], 0.004, iron, 6);
   k.at([-W - 1.05, 1.7, 0.75], 1.2, () => stormLantern(k));

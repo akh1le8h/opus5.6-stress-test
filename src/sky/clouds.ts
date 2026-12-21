@@ -25,7 +25,7 @@ export class Clouds {
   private readonly res = uniform(new THREE.Vector2(1, 1)) as N;
   private readonly fresh = uniform(1) as N;
   /** Cloud amount 0..1. */
-  readonly cover = uniform(0.5) as N;
+  readonly cover = uniform(0.53) as N;
   readonly drift = uniform(0) as N;
 
   constructor(private readonly atm: Atmosphere, linZ: RT, steps: number) {
@@ -39,7 +39,7 @@ export class Clouds {
       If(isSky(z).and(d.y.greaterThan(-0.03)), () => {
         o.assign(this.march(d, ign(q.mul(this.res), U.frame.mod(64)), steps, 6));
         const p = project(U.prevViewProj, vec4(U.camPos.add(d.mul(20000)), 1));
-        const old = this.hist.sample(p.uv).level(0).toVar();
+        const old = this.clear(this.hist, p.uv, false).toVar();
         const lost = p.uv.x.lessThan(0).or(p.uv.x.greaterThan(1)).or(p.uv.y.lessThan(0)).or(p.uv.y.greaterThan(1)).or(old.w.greaterThan(1.5));
         o.assign(mix(old, o, select(lost, float(1), max(this.fresh, 0.06))));
       }).Else(() => { o.assign(vec4(0, 0, 0, 2)); });
@@ -68,8 +68,11 @@ export class Clouds {
     shape.dispose(); det.dispose();
   }
 
-  /** Cloud density at a point given in km relative to the camera's ground point; `h` is altitude in km. */
-  private density(p: N, h: N, fine: boolean): N {
+  /**
+   * Cloud density at a point given in km relative to the camera's ground point; `h` is altitude in km.
+   * `raw` is the smooth body before erosion: positive wherever there may be cloud.
+   */
+  private density(p: N, h: N, detail: 'raw' | 'soft' | 'fine'): N {
     const k = h.sub(LOW).div(HIGH - LOW).toVar();
     const wind = vec2(this.drift, this.drift.mul(-0.36));
     const xz = p.xz.add(wind);
@@ -87,15 +90,20 @@ export class Clouds {
     // Billows a few hundred metres across, pushed out of the main mass.
     const mid = texture3D(this.detail.texture as N, vec3(xz.x, h.mul(1.15), xz.y).div(2.3).add(0.31)).level(0).x.toVar();
     base.addAssign(mid.sub(0.52).mul(0.62).mul(smoothstep(-0.12, 0.08, base)).mul(smoothstep(0.0, 0.2, k)));
-    if (!fine) return smoothstep(0.03, 0.3, base).mul(base.mul(0.8).add(0.3));
+    // Smaller heads budding from the big ones.
+    const bud = texture3D(this.detail.texture as N, vec3(xz.x.sub(xz.y.mul(0.3)), h.mul(1.1), xz.y.add(xz.x.mul(0.3))).div(1.02).add(0.57)).level(0).x.toVar();
+    base.addAssign(bud.sub(0.5).mul(0.42).mul(smoothstep(0.0, 0.14, base)).mul(smoothstep(0.02, 0.2, k)));
+    if (detail === 'raw') return base;
+    if (detail === 'soft') return smoothstep(0.03, 0.3, base).mul(base.mul(0.8).add(0.3));
     const out = float(0).toVar();
     If(base.greaterThan(0), () => {
       const d = texture3D(this.detail.texture as N, vec3(xz.x, h.sub(this.drift.mul(0.3)), xz.y).div(0.62)).level(0).x;
       const d2 = texture3D(this.detail.texture as N, vec3(xz.y, h, xz.x).div(0.171)).level(0).x;
+      const d3 = texture3D(this.detail.texture as N, vec3(xz.x.add(xz.y), h, xz.y.sub(xz.x)).div(0.067)).level(0).x;
       // Wisps below, cauliflower above.
-      const dd = d.mul(0.68).add(d2.mul(0.32)).toVar();
+      const dd = d.mul(0.5).add(d2.mul(0.33)).add(d3.mul(0.17)).sub(0.5).mul(1.45).add(0.5).clamp(0, 1).toVar();
       const er = mix(dd, dd.oneMinus(), smoothstep(0.04, 0.22, k));
-      out.assign(smoothstep(0.0, 0.2, base.sub(er.mul(0.4).mul(smoothstep(0.7, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
+      out.assign(smoothstep(0.0, 0.075, base.sub(er.mul(0.56).mul(smoothstep(0.95, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
     });
     return out;
   }
@@ -118,33 +126,44 @@ export class Clouds {
       const skyTop = this.atm.skySoft(vec3(0, 1, 0)).toVar(), skyLow = this.atm.skySoft(normalize(vec3(d.x, 0.08, d.z))).toVar();
       const fade = smoothstep(75, 30, t0).toVar();
       If(fade.greaterThan(0), () => {
-        const T = float(1).toVar(), S = vec3(0).toVar(), dt = t1.sub(t0).div(steps).toVar(), seen = float(0).toVar(), wsum = float(1e-4).toVar();
-        Loop({ start: int(0), end: int(steps), type: 'int', condition: '<', name: 'cs' }, ({ cs: i }: N) => {
-          const t = t0.add(float(i).add(rnd).mul(dt)).toVar();
-          const p = d.mul(t).toVar();
-          const h = length(p.add(vec3(0, r0, 0))).sub(RG).toVar();
-          const den = this.density(p, h, true).toVar();
-          If(den.greaterThan(0.002), () => {
-            const tau = float(0).toVar();
-            Loop({ start: int(0), end: int(lightSteps), type: 'int', condition: '<', name: 'cl' }, ({ cl }: N) => {
-              const f = float(cl).add(0.6).div(lightSteps), l = f.mul(f).mul(1.5);
-              const lp = p.add(Ls.mul(l)).toVar();
-              const lh = length(lp.add(vec3(0, r0, 0))).sub(RG);
-              tau.addAssign(this.density(lp, lh, false).mul(float(2 * 1.5).div(lightSteps).mul(f)));
-            });
-            const k = h.sub(LOW).div(HIGH - LOW);
-            const sig = den.mul(58).toVar();
-            // Three octaves approximate light bouncing many times inside the cloud (Wrenninge).
-            const od = tau.mul(34).toVar();
-            const direct = exp(od.negate()).mul(hg(0.72).mul(0.8).add(hg(-0.18).mul(0.2)))
-              .add(exp(od.mul(-0.3)).mul(0.6).mul(hg(0.42)))
-              .add(exp(od.mul(-0.085)).mul(0.62).mul(1 / (4 * Math.PI)));
-            const amb = mix(skyLow.mul(0.55), skyTop.mul(1.1), smoothstep(0, 0.8, k)).mul(exp(den.mul(-2.4)).mul(0.6).add(0.3)).mul(0.36);
-            const s = E.mul(direct).mul(1.9).add(amb).toVar();
-            const Ts = exp(sig.mul(dt).negate()).toVar();
-            S.addAssign(T.mul(Ts.oneMinus()).mul(s));
-            seen.addAssign(t.mul(T.mul(Ts.oneMinus()))); wsum.addAssign(T.mul(Ts.oneMinus()));
-            T.mulAssign(Ts);
+        // Long strides through clear air; on meeting cloud, back up and go in small steps, so edges stay crisp.
+        const T = float(1).toVar(), S = vec3(0).toVar(), seen = float(0).toVar(), wsum = float(1e-4).toVar();
+        const stride = t1.sub(t0).div(steps * 0.42).toVar(), t = t0.add(stride.mul(rnd)).toVar(), near = float(0).toVar(), miss = float(0).toVar();
+        Loop({ start: int(0), end: int(steps), type: 'int', condition: '<', name: 'cs' }, () => {
+          If(t.greaterThan(t1), () => { Break(); });
+          const p = d.mul(t).toVar(), h = length(p.add(vec3(0, r0, 0))).sub(RG).toVar();
+          If(near.lessThan(0.5), () => {
+            If(this.density(p, h, 'raw').greaterThan(0), () => { near.assign(1); miss.assign(0); t.subAssign(stride.mul(rnd.mul(0.25).add(0.75))); t.assign(max(t, t0)); }).Else(() => { t.addAssign(stride); });
+          }).Else(() => {
+            const dt = clamp(t.mul(0.0042), 0.016, 0.085).mul(120 / Math.max(steps, 60)).toVar();
+            const den = this.density(p, h, 'fine').toVar();
+            If(den.greaterThan(0.002), () => {
+              miss.assign(0);
+              const tau = float(0).toVar();
+              Loop({ start: int(0), end: int(lightSteps), type: 'int', condition: '<', name: 'cl' }, ({ cl }: N) => {
+                const f = float(cl).add(0.6).div(lightSteps), l = f.mul(f).mul(1.5);
+                const lp = p.add(Ls.mul(l)).toVar();
+                const lh = length(lp.add(vec3(0, r0, 0))).sub(RG);
+                tau.addAssign(this.density(lp, lh, 'soft').mul(float(2 * 1.5).div(lightSteps).mul(f)));
+              });
+              // The next few dozen metres in full detail: billows shade each other.
+              const q1 = p.add(Ls.mul(0.045)), q2 = p.add(Ls.mul(0.13));
+              const close = this.density(q1, length(q1.add(vec3(0, r0, 0))).sub(RG), 'fine').mul(0.06).add(this.density(q2, length(q2.add(vec3(0, r0, 0))).sub(RG), 'fine').mul(0.1));
+              const k = h.sub(LOW).div(HIGH - LOW);
+              const sig = den.mul(62).toVar();
+              // Three octaves approximate light bouncing many times inside the cloud (Wrenninge).
+              const od = tau.mul(30).add(close.mul(26)).toVar();
+              const direct = exp(od.negate()).mul(hg(0.72).mul(0.8).add(hg(-0.18).mul(0.2)))
+                .add(exp(od.mul(-0.3)).mul(0.6).mul(hg(0.42)))
+                .add(exp(od.mul(-0.1)).mul(0.46).mul(1 / (4 * Math.PI)));
+              const amb = mix(skyLow.mul(0.55), skyTop.mul(1.1), smoothstep(0, 0.8, k)).mul(exp(den.mul(-2.4)).mul(0.6).add(0.3)).mul(0.52);
+              const s = E.mul(direct).mul(1.9).add(amb).toVar();
+              const Ts = exp(sig.mul(dt).negate()).toVar();
+              S.addAssign(T.mul(Ts.oneMinus()).mul(s));
+              seen.addAssign(t.mul(T.mul(Ts.oneMinus()))); wsum.addAssign(T.mul(Ts.oneMinus()));
+              T.mulAssign(Ts);
+            }).Else(() => { miss.addAssign(1); If(miss.greaterThan(9), () => { near.assign(0); }); });
+            t.addAssign(dt);
           });
           If(T.lessThan(0.012), () => { T.assign(0); Break(); });
         });
@@ -172,11 +191,20 @@ export class Clouds {
     })();
   }
 
-  /** Accumulated clouds at a screen position. */
-  screen(q: N): N {
-    const c = this.out.sample(q).level(0);
-    return vec4(c.xyz, min(c.w, 1));
+  /**
+   * Smooth lookup that counts only texels which saw sky. Mixing in the others would thin the cloud next to every
+   * object and give it a pale rim. Returns w = 2 where nothing near saw sky; `wide` looks a little further.
+   */
+  private clear(tex: N, q: N, wide: boolean): N {
+    const p = q.mul(this.res).sub(0.5).toVar(), b = p.floor().toVar(), f = p.sub(b).toVar(), hi = this.res.sub(1), s = vec4(0).toVar(), w = float(0).toVar(), e = 0.0002;
+    const take = (x: number, y: number, k: N) => { const t = textureLoad(tex, ivec2(clamp(b.add(vec2(x, y)), vec2(0), hi))).toVar(), g = select(t.w.lessThan(1.5), k, float(0)).toVar(); s.addAssign(t.mul(g)); w.addAssign(g); };
+    take(0, 0, f.x.oneMinus().mul(f.y.oneMinus()).add(e)); take(1, 0, f.x.mul(f.y.oneMinus()).add(e)); take(0, 1, f.x.oneMinus().mul(f.y).add(e)); take(1, 1, f.x.mul(f.y).add(e));
+    if (wide) If(w.lessThan(e * 0.5), () => { for (const [x, y] of [[-1, 0], [2, 0], [-1, 1], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2], [-2, 0], [3, 1], [0, 3], [1, -2]]) take(x, y, float(1)); });
+    return select(w.greaterThan(0), s.div(max(w, 1e-6)), vec4(0, 0, 0, 2));
   }
+
+  /** Accumulated clouds at a screen position. */
+  screen(q: N): N { return Fn(() => { const c = this.clear(this.out, q, true).toVar(); return vec4(c.xyz, min(c.w, 1)); })(); }
 
   setSize(w: number, h: number) {
     this.acc.setSize(w, h);

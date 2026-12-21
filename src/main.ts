@@ -101,7 +101,7 @@ async function boot() {
     if (tests) tests.before(); else if (mode === 'photo') player!.fly(dt, w, cam); else player!.walk(dt, w, cam);
     if (mode !== 'title') player!.dip *= Math.exp(-dt * 3.2);
     C.flow = tests ? tests.flow : mode === 'walk' || mode === 'photo' ? (flow ? FLOW : 0) : 0;
-    C.player.copy(tests || mode === 'title' || mode === 'photo' ? NOWHERE : player!.head);
+    C.player.copy(tests?.visitor ? pipe.camera.position : tests || mode === 'title' || mode === 'photo' ? NOWHERE : player!.head);
     // Eyes keep more in focus than a camera does; photo mode is the camera.
     pipe.post.fstop.value = !tests && mode !== 'photo' ? 11 : 4;
     pipe.begin(dt, time);

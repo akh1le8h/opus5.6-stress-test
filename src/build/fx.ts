@@ -1,7 +1,7 @@
 // See-through and glowing things: old window glass, lamp chimneys, flames, nets and chimney smoke.
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, clamp, cross, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, min, mix, normalize, pow, reflect, saturate, sin,
+  abs, attribute, clamp, cross, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, min, mix, normalize, pow, reflect, saturate, screenCoordinate, sin,
   smoothstep, sqrt, step, texture3D, textureLoad, uniform, uv, varying, vec2, vec3, vec4, type N,
 } from '../gfx/tsl';
 import { U } from '../gfx/frame';
@@ -45,7 +45,7 @@ export function glassMesh(g: GlassShape, env: EnvMap, probes: Probes, shadows: S
     n.assign(n.mul(dot(n, V).sign()));
     const nv = max(dot(n, V), 0.02).toVar(), R = reflect(V.negate(), n).toVar(), F = float(0.045).add(float(0.955).mul(pow(nv.oneMinus(), 5))).toVar();
     const open = saturate(luminance(probes.at(p.add(n.mul(0.1)), R, V)).div(max(luminance(env.diffuse(R)), 1e-5)));
-    const sh = shadows.soft(p.add(n.mul(0.03)), U.lightDir, ign(p.xy.mul(977), U.frame.mod(64))).toVar();
+    const sh = shadows.soft(p.add(n.mul(0.03)), U.lightDir, ign(screenCoordinate.xy.floor(), U.frame.mod(64))).toVar();
     const H = normalize(U.lightDir.add(V)), glint = ggx(saturate(dot(n, H)), nv, max(dot(n, U.lightDir), 0.02), float(0.006)).mul(saturate(dot(n, U.lightDir))).mul(F).min(300);
     const e = min(min(q.x, q.x.oneMinus()), min(q.y, q.y.oneMinus()));
     const dust = noiseTex(p.xy.add(p.zz).mul(1.7)).x.mul(0.11).add(smoothstep(0.16, 0.0, e).mul(0.16)).add(0.025).toVar();

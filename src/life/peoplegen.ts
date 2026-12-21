@@ -63,7 +63,7 @@ function stack(t: readonly (readonly number[])[], x: number, y: number, z: numbe
 // ------------------------------------------------------------------------------------------- mesh assembly
 export type RGB = [number, number, number];
 /** Surface kinds: see `look` in people.ts. */
-export const T = { skin: 0, knit: 1, rib: 2, canvas: 3, rubber: 4, linen: 5, felt: 6, eye: 7, leather: 8, print: 9 } as const;
+export const T = { skin: 0, knit: 1, rib: 2, canvas: 3, rubber: 4, linen: 5, felt: 6, eye: 7, leather: 8, print: 9, face: 10 } as const;
 export interface PeopleMesh { pos: Float32Array; nor: Float32Array; loc: Float32Array; col: Float32Array; ao: Float32Array; bone: Float32Array; wgt: Float32Array; idx: Uint32Array }
 export interface FurMesh { pos: Float32Array; nor: Float32Array; ao: Float32Array; idx: Uint32Array; col: Float32Array; comb: Float32Array }
 type Weights = [string, number][];
@@ -128,7 +128,7 @@ function binder(who: Who) {
   };
   /** Torso garment with sleeves: how much a point belongs to the arm rather than the chest. */
   const top = (p: V3, trunkD: number): Weights => {
-    const s = p[2] < 0 ? -1 : 1, d = armField(p, s, 0.055 * up), a = armAt(s).a, k = smooth(-0.02, 0.028, trunkD - d) * smooth(-0.055, 0.05, dot(sub(p, a), upperDir(s)) + 0.6 * (Math.abs(p[2]) - Math.abs(a[2])));
+    const s = p[2] < 0 ? -1 : 1, d = armField(p, s, 0.055 * up), a = armAt(s).a, k = smooth(-0.022, 0.03, trunkD - d) * smooth(-0.075, 0.065, dot(sub(p, a), upperDir(s)) + 0.6 * (Math.abs(p[2]) - Math.abs(a[2])));
     return [...trunk(p[1]).map(([n, w]): [string, number] => [n, w * (1 - k)]), ...arm(p, s).map(([n, w]): [string, number] => [n, w * k])];
   };
   return { trunk, arm, armAt, leg, top };
@@ -181,7 +181,7 @@ function faceField(x: number, y: number, z: number, m: boolean): number {
   if (!m) d = smin(d, ell(x, y, z, [0.03, -0.098, 0], [0.036, 0.02, 0.032]), 0.026); // soft under the chin
   d = smin(d, ell(x, y, s, [m ? 0.0595 : 0.0575, m ? -0.012 : -0.0205, m ? 0.0405 : 0.0375], m ? [0.024, 0.019, 0.022] : [0.029, 0.025, 0.0265]), 0.02); // cheeks
   d = smin(d, ell(x, y, z, [0.062, 0.052, 0], [0.024, 0.032, 0.05]), 0.03);
-  d = smin(d, ell(x, y, s, [m ? 0.0725 : 0.0705, 0.0265, 0.0265], [0.018 + 0.002 * g, 0.0085 + 0.0015 * g, 0.027]), 0.013 + 0.004 * (1 - g)); // brow
+  d = smin(d, ell(x, y, s, [m ? 0.0725 : 0.0705, m ? 0.0265 : 0.0285, 0.0265], [0.018 + 0.002 * g, 0.0085 + 0.0015 * g, 0.027]), 0.013 + 0.004 * (1 - g)); // brow
   d = smax(d, -ell(x, y, s, [0.0935, 0.003, 0.033], m ? [0.0185, 0.0125, 0.0175] : [0.0165, 0.0115, 0.0165]), 0.009); // eye sockets
   // Nose: his has been out in the weather.
   const nx = m ? 0.004 : -0.002;
@@ -190,17 +190,18 @@ function faceField(x: number, y: number, z: number, m: boolean): number {
   d = smin(d, ell(x, y, s, [0.0975 + nx * 0.5, -0.0295, 0.0118 + 0.001 * g], [0.0105, 0.0082, 0.0076]), 0.0045);
   d = smax(d, -ell(x, y, s, [0.1035 + nx, -0.0385, 0.0066], [0.0062, 0.005, 0.0036]), 0.002);
   // Mouth: thin old lips, closed, the corners a little up.
-  const my = -0.0603 + (m ? 1.6 : 2.6) * z * z;
-  d = smin(d, ell(x, y, z, [m ? 0.069 : 0.066, -0.057, 0], [0.0255, 0.022, 0.034]), 0.016);
-  d = smin(d, ell(x, y - (my + 0.0603), z, [0.0895 - 9 * z * z, -0.0557, 0], [0.0062, 0.0038, 0.0215]), 0.0045);
-  d = smin(d, ell(x, y - (my + 0.0603), z, [0.0882 - 8 * z * z, -0.0652, 0], [0.0068, 0.0045, 0.0195]), 0.0055);
-  d = smax(d, -(Math.max(Math.abs(y - my) - 0.0008, s - (m ? 0.0245 : 0.0265), 0.076 - x)), 0.0022);
+  const my = -0.0603 + (m ? 1.6 : 2.4) * z * z;
+  d = smin(d, ell(x, y, z, [m ? 0.069 : 0.0635, -0.058, 0], m ? [0.0255, 0.022, 0.034] : [0.0255, 0.023, 0.029]), m ? 0.016 : 0.02);
+  if (!m) d = smin(d, ell(x, y, s, [0.034, -0.072, 0.0375], [0.026, 0.021, 0.0175]), 0.022); // jowls
+  d = smin(d, ell(x, y - (my + 0.0603), z, [(m ? 0.0895 : 0.0862) - 9 * z * z, -0.0557, 0], [0.0062, m ? 0.0038 : 0.0034, m ? 0.0215 : 0.0185]), 0.0045);
+  d = smin(d, ell(x, y - (my + 0.0603), z, [(m ? 0.0882 : 0.0851) - 8 * z * z, -0.0648, 0], [0.0066, m ? 0.0045 : 0.0039, m ? 0.0195 : 0.0165]), 0.0055);
+  d = smax(d, -(Math.max(Math.abs(y - my) - 0.0008, s - (m ? 0.0245 : 0.0205), 0.074 - x)), m ? 0.0022 : 0.0018);
   // Folds of age: from the nose past the corners of the mouth, bags under the eyes, a crease above the chin.
-  d = smax(d, -rod(x, y, s, [0.0915, -0.0285, 0.0215], [m ? 0.0785 : 0.077, -0.061, 0.036], 0.0026, 0.0016), 0.007);
+  d = m ? smax(d, -rod(x, y, s, [0.0915, -0.0285, 0.0215], [0.0785, -0.061, 0.036], 0.0026, 0.0016), 0.007) : smax(d, -rod(x, y, s, [0.0885, -0.03, 0.022], [0.0735, -0.052, 0.0385], 0.0016, 0.0006), 0.009);
   d = smin(d, ell(x, y, s, [0.082, -0.0125, 0.0315], [0.0052, 0.0042, 0.0125]), 0.005);
   d = smax(d, -ell(x, y, z, [m ? 0.0905 : 0.087, -0.0775, 0], [0.006, 0.0032, 0.017]), 0.006);
   // Heavy lids, narrowed against the light: the upper one hangs at its outer corner.
-  const ex = x - 0.0735, ey = y - 0.004, ez = s - 0.0315, up = 0.0021 - 55 * ez * ez - 0.16 * Math.max(0, ez), dn = -0.0036 + 42 * ez * ez;
+  const ex = x - 0.0735, ey = y - 0.004, ez = s - 0.0315, up = (m ? 0.0021 : 0.0016) - 55 * ez * ez - 0.18 * Math.max(0, ez), dn = (m ? -0.0036 : -0.0032) + 46 * ez * ez;
   const lid = Math.max(Math.hypot(ex, ey, ez) - 0.0143, -Math.max(ey - up, dn - ey), -0.004 - ex);
   d = smin(d, lid, 0.0024);
   d = smin(d, ell(x, y, s, [0.0815, 0.0135, 0.036], [0.0062, 0.0042, 0.0135]), 0.0045); // fold over the lid
@@ -224,9 +225,11 @@ function headSkin(S: Sculpt, who: Who, base: RGB, b: ReturnType<typeof binder>) 
     c = mix(c, [base[0] * 0.62, base[1] * 0.5, base[2] * 0.47], 0.55 * smooth(0.021, 0.01, Math.hypot((y - 0.003) * 1.3, s - 0.032)) * smooth(0.06, 0.07, x));
     c = mix(c, [base[0] * 0.8, base[1] * 0.48, base[2] * 0.45], smooth(0.0065, 0.003, Math.abs(y + 0.0605)) * smooth(0.024, 0.02, s) * smooth(0.075, 0.084, x));
     c = mix(c, [base[0] * 0.42, base[1] * 0.3, base[2] * 0.26], 0.8 * smooth(0.0016, 0.0006, Math.abs(y + 0.0603 - 1.6 * s * s)) * smooth(0.026, 0.022, s) * smooth(0.078, 0.085, x));
+    const ey = y - 0.004, ez = s - 0.0315, lash = smooth(0.0019, 0.0007, Math.abs(ey - ((m ? 0.0021 : 0.0016) - 55 * ez * ez - 0.18 * Math.max(0, ez)))) * smooth(0.0125, 0.0108, Math.abs(ez)) * smooth(0.072, 0.078, x);
+    c = mix(c, [0.045, 0.028, 0.02], lash * 0.85);
     // Blotches and spots of a life outdoors.
     c = mix(c, [base[0] * 0.66, base[1] * 0.5, base[2] * 0.42], 0.4 * smooth(0.3, 0.6, fbm3(x * 42, y * 42, p[2] * 42, 2, 5)));
-    return { c, tag: T.skin, loc: [x, y, p[2] / k], w };
+    return { c, tag: T.face, loc: [x, y, p[2] / k], w };
   });
   // Eyeballs on their own joints.
   for (const [n, q] of [['L', -1], ['R', 1]] as const) {
@@ -442,7 +445,7 @@ function buildHer() {
     let d = Math.min(face(x, y, z), ell(a, h, s, [-0.014, 0.032, 0], [0.1, 0.087, 0.0785]), ell(a, h, s, [-0.082, 0.004, 0], [0.036, 0.034, 0.042])) - 0.0105; // bulges over the bun
     d = smin(d, ell(a, h, s, [-0.086, 0.0, 0], [0.046, 0.044, 0.05]), 0.025);
     // Front edge runs from the hairline behind the ears to the nape.
-    const edge = a - 0.0665 + 0.5 * Math.max(0, 0.078 - h) + 1.6 * s * s;
+    const edge = a - 0.0745 + 0.5 * Math.max(0, 0.064 - h) + 0.35 * Math.max(0, h - 0.064) + 1.7 * s * s;
     d = smin(d, Math.max(Math.abs(edge) - 0.003, d - 0.0022), 0.003); // folded hem
     d = smax(d, edge, 0.005); d = smax(d, -h - 0.056 - 0.12 * Math.max(0, -a - 0.02), 0.008);
     d -= 0.0028 * Math.sin((h * 1.2 - a) * 95 + 5 * noise3(x * 10, y * 10, z * 10, 81)) * smooth(0.03, -0.05, a) * smooth(0.07, 0.03, h) + 0.0025 * noise3(x * 18, y * 18, z * 18, 82);
@@ -455,11 +458,11 @@ function buildHer() {
   const L = (p: V3): V3 => sub(p, C), grey = (p: V3, q: number): RGB => mix([0.52, 0.5, 0.47], [0.24, 0.23, 0.22], sat(q + 0.55 * noise3(p[0] * 60, p[1] * 30, p[2] * 60, 9)));
   const fur = furMesh([
     { // Hair at the forehead, parted in the middle and swept back under the scarf.
-      f: (x, y, z) => { const [a, h, s] = [(x - C[0]) / k, (y - C[1]) / k, Math.abs(z) / k], edge = a - 0.0665 + 0.5 * Math.max(0, 0.078 - h) + 1.6 * s * s; let d = face(x, y, z) - 0.0068 - 0.0016 * Math.sin(s * 520 + h * 150); d = smax(d, -edge - 0.012, 0.004); d = smax(d, edge - 0.0125 - 0.006 * smooth(0.02, 0.055, s), 0.005); d = smax(d, -0.004 - h, 0.01); return smax(d, 0.0006 - s, 0.0015); },
+      f: (x, y, z) => { const [a, h, s] = [(x - C[0]) / k, (y - C[1]) / k, Math.abs(z) / k], edge = a - 0.0745 + 0.5 * Math.max(0, 0.064 - h) + 0.35 * Math.max(0, h - 0.064) + 1.7 * s * s; let d = face(x, y, z) - 0.0068 - 0.0016 * Math.sin(s * 520 + h * 150); d = smax(d, -edge - 0.012, 0.004); d = smax(d, edge - 0.0125 - 0.006 * smooth(0.02, 0.055, s), 0.005); d = smax(d, -0.004 - h, 0.01); return smax(d, 0.0006 - s, 0.0015); },
       min: [C[0] - 0.01, C[1] - 0.02, -0.09], max: [C[0] + 0.11, C[1] + 0.12, 0.09], cell: 0.0028,
       put: (p) => { const [, , z] = L(p); return { c: grey(p, 0.35), len: 0.0042, comb: unit([-0.45, -0.35, Math.sign(z) * 0.9]) }; },
     },
-    { f: (x, y, z) => { const s = Math.abs(z) / k, a = (x - C[0]) / k, h = (y - C[1]) / k; return smin(rod(a, h, s, [0.0895, 0.0245, 0.0135], [0.0862, 0.0292, 0.03], 0.0022, 0.0026), rod(a, h, s, [0.0862, 0.0292, 0.03], [0.074, 0.0235, 0.0455], 0.0026, 0.0014), 0.002); }, min: [C[0] + 0.06, C[1] + 0.016, -0.052], max: [C[0] + 0.1, C[1] + 0.038, 0.052], cell: 0.0022, put: (p) => ({ c: grey(p, 0.6), len: 0.0036, comb: unit([0.2, 0.05, Math.sign(p[2])]) }) },
+    { f: (x, y, z) => { const s = Math.abs(z) / k, a = (x - C[0]) / k, h = (y - C[1]) / k; return smin(rod(a, h, s, [0.0895, 0.0292, 0.0145], [0.0872, 0.032, 0.029], 0.0026, 0.0032), rod(a, h, s, [0.0872, 0.032, 0.029], [0.0742, 0.0238, 0.0475], 0.0032, 0.0016), 0.002); }, min: [C[0] + 0.06, C[1] + 0.014, -0.054], max: [C[0] + 0.1, C[1] + 0.042, 0.054], cell: 0.0021, put: (p) => ({ c: mix([0.2, 0.175, 0.15], [0.3, 0.28, 0.25], 0.5 + 0.5 * noise3(p[0] * 90, p[1] * 90, p[2] * 90, 5)), len: 0.0042, comb: unit([0.2, 0.05, Math.sign(p[2])]) }) },
   ]);
   return { body: S.done(), fur };
 }

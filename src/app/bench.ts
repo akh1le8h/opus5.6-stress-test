@@ -46,7 +46,7 @@ export function installBench(cove: Cove, pipe: Pipeline, renderer: THREE.WebGPUR
     stats: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, gpu: { ...pipe.prof.ms } }),
   };
   return {
-    flow,
+    flow, visitor: new URLSearchParams(location.search).has('visitor'),
     before() {
       if (!chase) return;
       const m = chase.kind === 'him' || chase.kind === 'her' ? cove.couple[chase.kind].human.pose.root : cove.life.find(chase.kind, chase.i), [a, u, s] = chase.v;

@@ -4,7 +4,7 @@
 //   2  rgba16f   object motion (uv units, camera motion excluded), translucency, F0
 //   depth 32f    reversed where supported
 import * as THREE from 'three/webgpu';
-import { Discard, float, Fn, max, normalize, outputStruct, sqrt, varyingProperty, vec2, vec4, type N } from './tsl';
+import { Discard, float, Fn, max, normalize, outputStruct, sqrt, struct, varyingProperty, vec2, vec4, type N } from './tsl';
 import { makeRT, type RT } from './pass';
 import { U } from './frame';
 
@@ -38,6 +38,8 @@ export function makeGBuffer(w: number, h: number): RT {
   return rt;
 }
 
+const Targets: N = struct({ g0: 'vec4', g1: 'vec4', g2: 'vec4' }, 'Targets');
+
 function base(name: string, side: THREE.Side) {
   const m = new THREE.NodeMaterial();
   m.name = name;
@@ -65,16 +67,18 @@ export function surfaceMaterial(o: SurfaceMaterial): THREE.NodeMaterial {
     m.vertexNode = U.viewProj.mul(vec4(o.position, 1));
   }
 
-  // The surface is evaluated once and its results fan out to the three targets.
-  const g1 = vec4(0).toVar(), g2 = vec4(0).toVar();
-  const g0 = Fn(() => {
+  // The surface is evaluated once. All targets leave the function together in one struct: assigning some of
+  // them to outer variables instead lets the compiler drop the code that only those depend on.
+  const all = Fn(() => {
     if (o.alpha) Discard(o.alpha.lessThan(o.cut ?? 0.5));
     const s = o.surface();
-    g1.assign(vec4(normalize(s.normal), s.rough));
-    g2.assign(vec4(motion, s.trans ?? float(0), s.f0 ?? float(0.04)));
-    return vec4(sqrt(max(s.albedo, 0)), s.ao ?? float(1));
-  })();
-  m.fragmentNode = outputStruct(g0, g1, g2);
+    return Targets(
+      vec4(sqrt(max(s.albedo, 0)), s.ao ?? float(1)),
+      vec4(normalize(s.normal), s.rough),
+      vec4(motion, s.trans ?? float(0), s.f0 ?? float(0.04)),
+    );
+  })().toVar();
+  m.fragmentNode = outputStruct(all.get('g0'), all.get('g1'), all.get('g2'));
   return m;
 }
 

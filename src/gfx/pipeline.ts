@@ -11,6 +11,7 @@ import { Post } from './post';
 import { Profiler } from './profiler';
 import type { Quality } from '../app/quality';
 import type { Atmosphere } from '../sky/atmosphere';
+import type { Clouds } from '../sky/clouds';
 import type { EnvMap } from '../sky/envmap';
 
 const HALTON = Array.from({ length: 32 }, (_, i) => {
@@ -32,6 +33,7 @@ export class Pipeline {
   /** Last frame's finished image, for reflections. */
   readonly previous: N = texture(new THREE.Texture());
   water: THREE.Scene | null = null;
+  clouds: Clouds | null = null;
   post!: Post;
   private pLinZ!: Pass;
   private pLight!: Pass;
@@ -43,6 +45,7 @@ export class Pipeline {
   private width = 2;
   private height = 2;
   frame = 0;
+  private debug: Pass | null = null;
   readonly prof: Profiler;
 
   constructor(readonly renderer: Renderer, readonly quality: Quality, bench = false) {
@@ -69,6 +72,13 @@ export class Pipeline {
       return vec4(select(empty, float(SKY_Z), z), 0, 0, 1);
     })());
     this.reversed.value = this.renderer.reversedDepthBuffer ? 1 : 0;
+    // ?debug=normal|albedo|rough|ao shows a G-buffer channel instead of the picture.
+    const dbg = new URLSearchParams(location.search).get('debug');
+    if (dbg) {
+      const g = this.gbuffer.textures, p = ivec2(uv().mul(U.res));
+      const n = textureLoad(g[1], p), a = textureLoad(g[0], p);
+      this.debug = new Pass('debug', vec4(({ normal: n.xyz.mul(0.5).add(0.5), albedo: a.xyz, rough: vec4(n.w).xyz, ao: vec4(a.w).xyz } as Record<string, N>)[dbg], 1));
+    }
     this.pLight = lightingPass({ gbuffer: this.gbuffer, linZ: this.linZ, shadows: this.shadows, atm, env, ...extra });
     this.pBlit = new Pass('blit', Fn(() => textureLoad(this.lit.texture, ivec2(uv().mul(U.res))))());
     this.post = new Post(this.width, this.height, this.hdr, this.linZ2, this.gbuffer, { bloomLevels: 7 });
@@ -82,6 +92,7 @@ export class Pipeline {
     this.lit.setSize(w, h);
     this.hdr.setSize(w, h);
     this.linZ2.setSize(w, h);
+    this.clouds?.setSize(Math.ceil(w * this.quality.cloudScale), Math.ceil(h * this.quality.cloudScale));
     this.post?.setSize(w, h);
     U.res.value.set(w, h);
     U.invRes.value.set(1 / w, 1 / h);
@@ -141,6 +152,7 @@ export class Pipeline {
       r.autoClear = false;
       this.pLinZ.render(r, this.linZ);
     });
+    if (this.clouds) P.section('clouds', () => this.clouds!.update(r, dt, this.post.age.value < 1));
     this.previous.value = this.post.history.read.texture;
     P.section('lighting', () => this.pLight.render(r, this.lit));
     P.section('water', () => {
@@ -155,6 +167,7 @@ export class Pipeline {
       this.post.resolve(r);
       this.post.output(r, target, dt);
     });
+    this.debug?.render(r, target);
     this.camera.projectionMatrix.copy(this.unjittered);
     this.frame++;
   }

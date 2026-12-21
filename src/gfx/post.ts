@@ -215,7 +215,7 @@ export class Post {
       const h = hash22(gp.add(vec2(fract(U.frame.mul(0.618)).mul(1711), fract(U.frame.mul(0.381)).mul(977)))).toVar();
       const gauss = h.x.add(h.y).sub(1);
       const lum = luminance(o);
-      o.addAssign(gauss.mul(0.015).mul(this.grain).mul(sqrt(max(lum, 0.0)).mul(float(1.15).sub(lum)).add(0.08)));
+      o.addAssign(gauss.mul(0.015).mul(this.grain).mul(sqrt(max(lum, 0.0)).mul(float(1.15).sub(lum)).add(0.03)));
       const srgb = select(o.lessThan(vec3(0.0031308)), o.mul(12.92), pow(max(o, 1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055));
       return vec4(saturate(srgb.add(h.y.sub(0.5).div(255))), 1);
     })();

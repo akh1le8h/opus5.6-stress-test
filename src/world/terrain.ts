@@ -11,6 +11,7 @@ import type { Ground } from './ground';
 import { TREE } from './layout';
 import { TILE, type LayerName } from './materials';
 import { addSlope, Surfaces, type Sampled } from './surfaces';
+import type { Prints } from './prints';
 
 /** What the sea has done to the sand: (wetness, standing film of water, foam left behind). */
 export type WetFn = (xz: N, y: N) => { wet: N; film: N; foam: N };
@@ -18,7 +19,7 @@ export type WetFn = (xz: N, y: N) => { wet: N; film: N; foam: N };
 export class Terrain {
   readonly clip: Clipmap;
 
-  constructor(private readonly ground: Ground, private readonly surf: Surfaces, shadows: Shadows, opaque: THREE.Scene, wet: WetFn,
+  constructor(private readonly ground: Ground, private readonly surf: Surfaces, shadows: Shadows, opaque: THREE.Scene, wet: WetFn, private readonly prints: Prints,
     opt: { grid: number; levels: number; cell: number }) {
     this.clip = new Clipmap(opt.grid, opt.levels, opt.cell);
     const xz = this.clip.xz;
@@ -117,6 +118,13 @@ export class Terrain {
       const bits = smoothstep(0.7, 0.86, crumbs.add(st.mul(0.36)).sub(0.1)).mul(smoothstep(0.1, 0.6, st)).toVar();
       alb.assign(mix(alb, vec3(0.085, 0.062, 0.036).mul(noiseTex(xz.mul(7)).x.add(0.6)), bits.mul(0.75)));
 
+      // Footprints: pressed relief, a little darker inside where damp sand shows.
+      const loose = max(sandiness, texture(this.ground.maskA, this.ground.mapUv(xz)).y.mul(0.6)).toVar();
+      slope.addAssign(this.prints.slope(xz).mul(loose));
+      const pit = saturate(this.prints.depth(xz).mul(-40)).mul(loose).toVar();
+      alb.mulAssign(pit.mul(-0.2).add(1));
+      ao.mulAssign(pit.mul(-0.4).add(1));
+
       // Water fills the pores: darker, more saturated, smoother. A standing film turns it into a mirror.
       const w = wetFn(xz, y);
       const wet = saturate(w.wet).toVar(), film = saturate(w.film).toVar();
@@ -131,15 +139,25 @@ export class Terrain {
       rough.assign(mix(rough, float(0.6), w.foam));
 
       const far = this.ground.farness(xz).toVar();
+      const rug = vec2(0).toVar();
+      If(far.greaterThan(0.01), () => {
+        const g0 = (s: number, amp: number): N => {
+          const q = xz.div(s), e = 0.006;
+          const c = noiseTex(q).z, dx = noiseTex(q.add(vec2(e, 0))).z, dz = noiseTex(q.add(vec2(0, e))).z;
+          return vec2(c.sub(dx), c.sub(dz)).mul(amp / (e * s));
+        };
+        rug.assign(g0(71, 2.6).add(g0(19, 0.7)).add(g0(5.3, 0.16)));
+      });
       // Distant heath: scrub in dark clumps, dry grass between.
       const scrub = noiseTex(xz.div(61)).x.mul(0.6).add(noiseTex(xz.div(17)).y.mul(0.4)).toVar();
       const heath = mix(vec3(0.115, 0.108, 0.045), vec3(0.036, 0.048, 0.02), smoothstep(0.42, 0.58, scrub));
-      const cliffy = smoothstep(0.86, 0.68, n0.y.add(noiseTex(xz.div(31)).z.sub(0.5).mul(0.2)));
-      const farAlb = mix(heath, vec3(0.2, 0.175, 0.14).mul(noiseTex(xz.div(9)).z.add(0.5)), cliffy);
+      const cliffy = smoothstep(0.9, 0.74, n0.y.add(noiseTex(xz.div(31)).z.sub(0.5).mul(0.3)));
+      const strata = noiseTex(vec2(y.div(3.1).add(noiseTex(xz.div(40)).x.mul(2)), xz.x.add(xz.y).div(60))).z;
+      const farAlb = mix(heath, vec3(0.215, 0.19, 0.155).mul(noiseTex(xz.div(9)).z.mul(0.7).add(strata.mul(0.6)).add(0.12)), cliffy);
       alb.assign(mix(alb, farAlb, far.mul(smoothstep(0.2, 1.4, y))));
       rough.assign(mix(rough, float(0.95), far));
 
-      return { albedo: alb, ao, normal: addSlope(n0, slope.mul(far.oneMinus())), rough: clamp(rough, 0.05, 1), f0: float(0.035) };
+      return { albedo: alb, ao, normal: addSlope(n0, mix(slope, rug, far)), rough: clamp(rough, 0.05, 1), f0: float(0.035) };
   }
 }
 void abs; void normalize;

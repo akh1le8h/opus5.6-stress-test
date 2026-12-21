@@ -17,6 +17,8 @@ interface Bench {
   /** Free camera: eye, target, hour, field of view. */
   look(v: number[]): void;
   frames(n: number): Promise<void>;
+  /** Generated fragment and vertex code of a G-buffer material, for debugging. */
+  shader(material: string): Promise<{ fragmentShader: string | null; vertexShader: string | null }>;
   stats(): { calls: number; triangles: number; gpu: Record<string, number> };
 }
 declare global { interface Window { __drift?: Bench; __driftError?: string } }
@@ -73,6 +75,11 @@ async function boot() {
       cove.hour = hour;
     },
     frames: (n) => new Promise((res) => { waiting.push({ n, res }); }),
+    shader: (name) => {
+      const o = pipe.opaque.children.find((c) => ((c as THREE.Mesh).material as THREE.Material).name === name)!;
+      renderer.setRenderTarget(pipe.gbuffer);
+      return renderer.debug.getShaderAsync(pipe.opaque, pipe.camera, o);
+    },
     stats: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, gpu: { ...pipe.prof.ms } }),
   };
 }

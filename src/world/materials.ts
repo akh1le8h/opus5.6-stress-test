@@ -12,14 +12,14 @@ import {
 import { makeRT, Pass, type Renderer, type RT } from '../gfx/pass';
 import { fbm2, gnoise2, hash22, hash33, ridged2, vnoise2, worley2 } from '../gfx/noise';
 
-export const LAYERS = ['sand', 'turf', 'litter', 'soil', 'pebble', 'rock', 'moss', 'stone', 'oak', 'birch', 'seabed'] as const;
+export const LAYERS = ['sand', 'turf', 'litter', 'soil', 'pebble', 'rock', 'moss', 'stone', 'oak', 'birch', 'seabed', 'plank'] as const;
 export type LayerName = (typeof LAYERS)[number];
 
 /** Tile edge and full height range, in metres. */
 export const TILE: Record<LayerName, { size: number; amp: number }> = {
   sand: { size: 2.4, amp: 0.018 }, turf: { size: 2.2, amp: 0.05 }, litter: { size: 2.4, amp: 0.05 }, soil: { size: 2.6, amp: 0.03 },
   pebble: { size: 2.8, amp: 0.085 }, rock: { size: 4.5, amp: 0.2 }, moss: { size: 1.3, amp: 0.035 }, stone: { size: 2.2, amp: 0.035 },
-  oak: { size: 1.4, amp: 0.05 }, birch: { size: 1.1, amp: 0.008 }, seabed: { size: 2.6, amp: 0.035 },
+  oak: { size: 1.4, amp: 0.05 }, birch: { size: 1.1, amp: 0.008 }, seabed: { size: 2.6, amp: 0.035 }, plank: { size: 1.6, amp: 0.008 },
 };
 
 /** Height-pass result: height 0..1, plus free channels the colour pass understands. */
@@ -409,6 +409,33 @@ const recipes: Record<LayerName, Recipe> = {
       const s = base.mul(grain(q, 900, 21).mul(0.36).add(0.82));
       const st = mix(vec3(0.6, 0.55, 0.47), vec3(0.2, 0.18, 0.155), step(0.5, id));
       return { albedo: mix(s, st, a), rough: float(0.9) };
+    },
+  },
+  // ------------------------------------------------------------------------------------------
+  plank: {
+    height: (q) => {
+      // Grain runs along v. Knots push it aside; the soft wood between the rings has weathered away.
+      const kn = W(q, [5, 3], 1, 3), has = step(0.62, kn.z);
+      const near = smoothstep(0.34, 0.02, kn.x).mul(has).toVar();
+      const x = q.x.add(F(q, [4, 2], 4, 0.5, 1).mul(0.035)).add(near.mul(near).mul(0.03).mul(kn.z.sub(0.8).sign())).toVar();
+      const ring = F(vec2(x, q.y), [58, 2], 3, 0.55, 5).mul(0.5).add(0.5);
+      const fine = F(vec2(x, q.y), [190, 5], 3, 0.6, 6).mul(0.5).add(0.5), hair = grain(vec2(x, q.y.mul(0.045)), 620, 7);
+      // Drying cracks: long, thin, along the grain, starting and stopping.
+      const c = abs(F(vec2(x, q.y), [23, 1], 3, 0.5, 9)), crack = smoothstep(0.032, 0.0, c).mul(smoothstep(0.05, 0.4, F(q, [7, 3], 3, 0.5, 10))).toVar();
+      const eye = smoothstep(0.16, 0.05, kn.x).mul(has).toVar();
+      const h = float(0.52).add(ring.sub(0.5).mul(0.3)).add(fine.sub(0.5).mul(0.2)).add(hair.sub(0.5).mul(0.08)).sub(crack.mul(0.42)).add(eye.mul(0.12));
+      return { h: clamp(h, 0, 1), a: ring, b: crack, c: eye, d: near };
+    },
+    color: ({ q, h, a, b, c, d }) => {
+      const t = F(q, [5, 2], 4, 0.55, 21).mul(0.5).add(0.5);
+      // Silvered by sun and salt, with brown heartwood showing where it is worn.
+      const grey = mix(vec3(0.27, 0.245, 0.215), vec3(0.43, 0.4, 0.355), t.mul(0.6).add(a.mul(0.4)));
+      const brown = mix(vec3(0.17, 0.108, 0.062), vec3(0.3, 0.2, 0.12), a);
+      const m = mix(grey, brown, smoothstep(0.1, 0.6, F(q, [4, 2], 5, 0.55, 22)).mul(0.7)).toVar();
+      m.mulAssign(smoothstep(0.1, 0.85, h).mul(0.62).add(0.5));
+      m.assign(mix(m, vec3(0.05, 0.036, 0.025), max(b.mul(0.85), c.mul(0.72))));
+      m.assign(mix(m, vec3(0.13, 0.082, 0.05), d.mul(0.3)));
+      return { albedo: m, rough: float(0.82).add(t.mul(0.12)) };
     },
   },
 };

@@ -16,6 +16,10 @@ export interface Quality {
   ssrSteps: number;
   /** Share of the full number of grass blades. */
   grass: number;
+  cloudScale: number;
+  cloudSteps: number;
+  /** Share of shells, pebbles and weed. */
+  clutter: number;
 }
 
 export const FULL: Quality = {
@@ -32,6 +36,9 @@ export const FULL: Quality = {
   causticGrid: 340,
   ssrSteps: 36,
   grass: 1,
+  cloudScale: 0.5,
+  cloudSteps: 72,
+  clutter: 1,
 };
 
 export const PREVIEW: Quality = {
@@ -48,4 +55,7 @@ export const PREVIEW: Quality = {
   causticGrid: 160,
   ssrSteps: 14,
   grass: 0.3,
+  cloudScale: 0.34,
+  cloudSteps: 28,
+  clutter: 0.45,
 };

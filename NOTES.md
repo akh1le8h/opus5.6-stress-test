@@ -26,3 +26,12 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 4. [ ] The couple
 5. [ ] Sound
 6. [ ] Final polish of the seven shots, README, production build
+
+## Things to know
+
+- **Return every shader output as one struct.** three r188 removes code that only feeds a variable declared
+  outside the function, silently. `surfaceMaterial` packs all targets into a struct for this reason; do the same
+  in any new multi-output `Fn`. `node tools/shader.mjs <material>` writes the generated code to `.tmp/`.
+- `?debug=normal|albedo|rough|ao` shows a G-buffer channel. `tools/shots.mjs --cam=x,y,z,tx,ty,tz,hour,fov` renders any view.
+- Chrome on dual-GPU Windows laptops picks the integrated GPU; the tools pass `--force-high-performance-gpu`.
+- Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.

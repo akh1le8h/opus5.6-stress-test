@@ -12,6 +12,7 @@ import { clamp, exp, float, If, max, mix, pow, smoothstep, sqrt, texture, vec3, 
 import { Pool } from '../gen/pool';
 import { cached } from '../gen/cache';
 import { Atmosphere } from '../sky/atmosphere';
+import { Clouds } from '../sky/clouds';
 import { EnvMap } from '../sky/envmap';
 import { setHour } from '../sky/celestial';
 import { Caustics, EXTINCT } from '../water/caustics';
@@ -19,13 +20,16 @@ import { bakeFoam } from '../water/foam';
 import { WindSea } from '../water/fft';
 import { Surf } from '../water/surf';
 import { Water } from '../water/water';
+import { dressBeach } from './beach';
 import { buildHeight } from './build';
 import { Grass } from './grass';
 import { Ground } from './ground';
 import { ROCKS, TREE } from './layout';
 import { Materials } from './materials';
 import type { MeshData } from './mesher';
+import { Prints } from './prints';
 import { drawSolids, Rocks } from './rocks';
+import { plantScrub } from './scrub';
 import { Surfaces } from './surfaces';
 import { Terrain } from './terrain';
 import { plantTree } from './tree';
@@ -40,7 +44,7 @@ export class Cove {
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints,
   ) {}
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
@@ -51,6 +55,7 @@ export class Cove {
     const rockArgs = ROCKS.map((s) => ({ ...s, groundY: Math.round(ground.at(s.x, s.z) * 1000) / 1000 }));
     const rockData = cached('rocks', rockArgs.map((s) => s.groundY).join(), () => Promise.all(rockArgs.map((s) => pool.run('rock', s))));
     const treeData = cached('trees', 'old', () => pool.run('oldTree', undefined));
+    const shrubData = cached('trees', 'shrubs', () => Promise.all([1, 2, 3].map((seed) => pool.run('shrub', { seed }))));
 
     await progress('Grinding stone, weaving grass', 0.15);
     ground.bake(r);
@@ -61,11 +66,16 @@ export class Cove {
     const surfaces = new Surfaces(mats);
 
     const atm = new Atmosphere();
-    const env = new EnvMap(r, atm, null);
+    const clouds = new Clouds(atm, pipe.linZ, q.cloudSteps);
+    clouds.bake(r);
+    pipe.clouds = clouds;
+    const env = new EnvMap(r, atm, (d) => clouds.march(d, float(0.5), 30, 4));
     const surf = new Surf(q.surfCells, q.surfCells * 2, (xz) => ground.heightAt(xz));
     const sea = new WindSea(4.2, new THREE.Vector2(0.94, -0.34), [0.55, 0.8, 0.9]);
     const caustics = new Caustics(sea, q.causticGrid);
-    const terrain = new Terrain(ground, surfaces, pipe.shadows, pipe.opaque, (xz, y) => surf.sand(xz, y),
+    const prints = new Prints(surf);
+    prints.history();
+    const terrain = new Terrain(ground, surfaces, pipe.shadows, pipe.opaque, (xz, y) => surf.sand(xz, y), prints,
       { grid: q.terrainGrid, levels: 9, cell: q.name === 'full' ? 0.024 : 0.05 });
 
     const grass = new Grass(ground, pipe.shadows, pipe.opaque, q.grass);
@@ -78,11 +88,15 @@ export class Cove {
     await progress('Growing the old tree', 0.55);
     plantTree(await treeData, new THREE.Vector3(TREE.x, ground.at(TREE.x, TREE.z), TREE.z), 'oak', surfaces, pipe.opaque, pipe.shadows, 0.2);
 
+    plantScrub(ground, await shrubData, surfaces, pipe.opaque, pipe.shadows, q.clutter);
+    dressBeach(ground, surfaces, surf, pipe.opaque, pipe.shadows, q.clutter);
+
     const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
       { grid: q.terrainGrid, levels: 12, cell: q.name === 'full' ? 0.05 : 0.1, ssr: q.ssrSteps });
     pipe.water = water.scene;
 
     pipe.build(atm, env, {
+      clouds: (sq) => clouds.screen(sq),
       skyOcclusion: (wp) => texture(ground.occlusion.texture, ground.mapUv(wp.xz)).level(0),
       waterLight: (wp, n) => {
         const d = surf.submersion(wp, n).toVar();
@@ -109,10 +123,11 @@ export class Cove {
     // Let the sea settle into its rhythm before anyone looks.
     for (let i = 0; i < 260; i++) {
       surf.update(r, 0.1, 16);
+      if (prints.pending) prints.update(r, 0.1);
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints);
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
@@ -126,6 +141,7 @@ export class Cove {
       this.surf.update(r, dt);
       this.sea.update(r);
       this.caustics.update(r);
+      this.prints.update(r, dt);
     });
     this.atm.update(r);
     this.envWait -= dt;

@@ -1,103 +1,59 @@
-// The island, placed by hand. x = east, z = south, y = up, metres, sea level 0.
-// Pure data: shared by the main thread and the generator workers.
+// The cove, placed by hand. x = east (inland), z = south, y = up, metres, mean sea level 0.
+// The open sea and the sunset are to the west. Pure data: shared with the generator workers.
 
-/** Side of the square heightfield, centred on the origin. */
-export const WORLD = 640;
-/** Heightfield samples per side. */
+/** Side of the detailed heightfield, centred on the origin, and its samples per side (6 cm apart). */
+export const WORLD = 128;
 export const HRES = 2048;
+/** Coarse surroundings: headlands and hills that close the view. */
+export const FAR = 1536;
+export const FRES = 768;
 
-/** Coastline, clockwise from the north: x, z, width of the shore transition (small = cliff). */
-export const COAST: [number, number, number][] = [
-  [-60, -196, 7], [-38, -214, 6], [-8, -206, 8], [14, -189, 9], [40, -196, 7], [66, -216, 5], [92, -208, 6], [112, -185, 8],
-  [138, -184, 6], [164, -172, 5], [186, -146, 6], [183, -121, 9], [204, -98, 5], [210, -70, 6], [199, -50, 7], [216, -30, 5],
-  [209, -4, 5], [184, 14, 4.5], [166, 9, 4.5], [150, 15, 4.5], [122, 12, 5], [98, 25, 14], [83, 48, 40], [77, 74, 44],
-  [82, 100, 40], [97, 120, 16], [120, 131, 5], [146, 138, 4.5], [160, 150, 4.5], [178, 156, 5], [181, 176, 5], [164, 192, 6],
-  [146, 198, 6], [128, 214, 5], [104, 218, 7], [84, 203, 9], [60, 206, 8], [36, 222, 6], [8, 220, 6], [-14, 203, 9],
-  [-42, 206, 8], [-70, 214, 6], [-98, 202, 7], [-118, 179, 9], [-146, 180, 6], [-172, 162, 6], [-180, 137, 9], [-202, 118, 7],
-  [-218, 92, 6], [-211, 62, 9], [-228, 34, 7], [-236, 4, 6], [-221, -20, 8], [-228, -46, 6], [-214, -72, 8], [-195, -84, 9],
-  [-204, -112, 6], [-184, -142, 6], [-158, -147, 8], [-142, -170, 6], [-112, -178, 7], [-86, -196, 6],
-];
-/** Indices into COAST that form the beach's waterline. */
-export const BEACH_RANGE: [number, number] = [21, 26];
-
-/** Low ground behind the cove (beach, stream, pool). Third value: width of the slope up to the plateau. */
-export const BASIN: [number, number, number][] = [
-  [124, 10, 4], [92, 7, 4.5], [66, 6, 4.5], [46, 3, 4], [31, 1, 3.4], [18, 6, 2.8], [11.5, 18, 3],
-  [15, 32, 4.5], [27, 42, 12], [30, 60, 34], [32, 84, 38], [43, 104, 27], [63, 119, 15], [88, 130, 6],
-  [112, 138, 4.5], [150, 150, 4.5], [230, 175, 70], [290, 130, 80], [290, 10, 80], [222, -2, 60], [160, 10, 4.5],
+/** Waterline from north to south; the sea lies to its west. */
+export const SHORE: [number, number][] = [
+  [-700, -900], [-520, -620], [-400, -470], [-345, -345], [-275, -262], [-205, -232], [-138, -206], [-78, -165], [-50, -116],
+  [-37, -76], [-30.5, -52], [-25, -37], [-19, -27.4], [-14.6, -20.6], [-9.8, -14.4], [-6.4, -8], [-4.6, -1.5], [-4.4, 5],
+  [-5.6, 11], [-8.7, 16.9], [-13.2, 21.8], [-18.8, 26.2], [-25.4, 32.4], [-31.5, 44], [-38, 62], [-55, 97], [-92, 142],
+  [-168, 188], [-224, 214], [-196, 268], [-168, 350], [-230, 520], [-420, 900],
 ];
 
-/** Upland heights the surface passes through: x, z, height. */
-export const UPLAND: [number, number, number][] = [
-  // hill of the old oak: a broad top, a long southern spur and a shoulder to the north-west
-  [-88, -28, 46.6], [-77, -22, 45.4], [-99, -35, 45.1], [-86, -13, 43.6], [-93, -45, 43], [-68, -9, 38.6], [-63, -32, 37.6],
-  [-113, -24, 41.2], [-120, -52, 37], [-106, -68, 33], [-88, -74, 31.6], [-70, -60, 32.4], [-47, -46, 29.4], [-45, -14, 30],
-  [-56, 13, 30.4], [-83, 17, 35.2], [-90, 44, 29.6], [-120, 12, 31.6], [-142, -8, 27], [-148, -58, 27.6], [-38, 14, 26.2],
-  [-172, -36, 20], [-134, 38, 23.6], [-152, -92, 21], [-62, 56, 22.4], [-20, -32, 23.4], [-20, 8, 23],
-  // plateau above the fall
-  [10, -8, 20.6], [0, 16, 20.8], [16, -28, 21], [6, 34, 20.4],
-  // forest
-  [40, -60, 21.6], [70, -92, 23.4], [112, -112, 21.5], [30, -122, 24.2], [60, -152, 19.6], [122, -62, 21.8],
-  [152, -102, 18.5], [-20, -112, 24.6], [-20, -164, 18.4], [100, -162, 16.6],
-  // north headland
-  [172, -42, 21.6], [196, -20, 19.4], [152, -8, 20.2], [120, -10, 19], [88, -10, 18.2], [60, -14, 19],
-  // south side, arch knoll, south headland
-  [14, 50, 18.6], [2, 74, 18.2], [8, 122, 23.4], [0, 100, 20], [-16, 134, 20.2], [36, 124, 19.5], [64, 140, 17.8],
-  [110, 164, 21.2], [138, 173, 26.2], [156, 170, 23.6], [90, 182, 19.4], [60, 168, 17.6], [28, 166, 17.4],
-  // south and west meadows
-  [-22, 166, 15.4], [-70, 152, 13.8], [-60, 100, 17.4], [-112, 112, 15.6], [-152, 90, 14.6], [-22, 60, 20.2],
-  [-184, 40, 13.6], [-196, -10, 14.6], [-184, -62, 14.8], [-140, -130, 14.8], [-90, -150, 17.2],
+/** Hero rocks: x, z, horizontal radius, height above the ground, squash along its yaw, yaw, seed. */
+export interface RockSpec { x: number; z: number; r: number; h: number; asp: number; yaw: number; seed: number }
+const rock = (x: number, z: number, r: number, h: number, asp: number, yaw: number, seed: number): RockSpec => ({ x, z, r, h, asp, yaw, seed });
+export const ROCKS: RockSpec[] = [
+  // northern horn
+  rock(-17.4, -23.6, 3.3, 3.5, 0.78, 0.5, 11), rock(-14.0, -20.9, 1.9, 1.75, 0.8, 2.0, 12), rock(-20.8, -19.6, 2.1, 1.7, 0.7, 1.2, 13),
+  rock(-12.2, -24.0, 2.2, 2.5, 0.85, 0.2, 14), rock(-17.5, -17.0, 1.05, 0.95, 0.75, 0.9, 15), rock(-23.9, -24.8, 2.6, 2.5, 0.7, 2.6, 16),
+  rock(-9.4, -21.3, 1.0, 0.75, 0.8, 1.7, 17), rock(-25.6, -20.4, 1.3, 0.95, 0.8, 0.3, 18),
+  // southern horn
+  rock(-15.2, 24.6, 2.8, 2.9, 0.75, 2.7, 21), rock(-11.3, 21.2, 1.45, 1.25, 0.8, 0.8, 22), rock(-18.9, 21.8, 1.9, 1.55, 0.72, 1.9, 23),
+  rock(-15.6, 18.6, 0.95, 0.7, 0.8, 0.1, 24), rock(-21.8, 27.0, 2.5, 2.2, 0.8, 1.1, 25), rock(-10.6, 25.4, 1.6, 1.7, 0.8, 2.2, 26),
+  // in the shallows and on the sand
+  rock(-9.4, -3.7, 1.5, 1.3, 0.7, 2.4, 31), rock(-7.7, -2.0, 0.7, 0.6, 0.85, 0.6, 32), rock(-11.2, 4.4, 1.05, 0.95, 0.72, 1.4, 33),
+  rock(-4.0, 8.6, 0.78, 0.62, 0.8, 2.9, 34), rock(-3.1, 9.7, 0.36, 0.3, 0.8, 1.0, 35),
+  // on the bank
+  rock(6.4, 20.8, 1.25, 1.0, 0.78, 0.4, 41), rock(14.6, 7.2, 1.35, 1.05, 0.75, 2.1, 42), rock(5.2, -2.4, 0.62, 0.45, 0.8, 1.3, 43),
 ];
 
-export const OAK = { x: -88, z: -28 };
-export const ARCH = { x: 9, z: 121, yaw: 0.42 };
+export const TREE = { x: 3.9, z: 16.3 };
+/** Floor plan of the hut: centre, yaw, inner size, floor height. The porch runs along the west side. */
+export const HUT = { x: 8.6, z: -11, yaw: 0.06, w: 6, d: 8, porch: 2.1, floor: 1.72 };
+export const JETTY = { x0: -1.4, z0: -10.7, x1: -16.2, z1: -9.3, width: 1.5, deck: 0.92 };
+export const BOAT = { x: -12.6, z: -7.35, yaw: 1.48 };
+export const LAUNDRY = { x0: 4.9, z0: -4.6, x1: 11.4, z1: -3.4 };
 
-export const POOL = { x: 25.2, z: 17.2, r: 10.6, level: 4.25, depth: 2.9 };
-/** Lip of the waterfall and the direction the water leaves it. */
-export const FALL = { x: 13.3, z: 11.1, dirX: 0.879, dirZ: 0.476, width: 3.4, top: 20.1 };
-
-/** Stream above the fall, and from the pool down to the sea: x, z, half width, water depth. */
-export const STREAM_UP: [number, number, number, number][] = [
-  [-36, -84, 0.5, 0.1], [-27, -68, 0.8, 0.18], [-13, -54, 1.1, 0.24], [-3, -40, 1.2, 0.26],
-  [-1, -25, 1.3, 0.28], [4, -13, 1.4, 0.3], [5.5, -2, 1.5, 0.32], [8.6, 6.6, 1.6, 0.34], [13.3, 11.1, 1.7, 0.26],
-];
-export const STREAM_DOWN: [number, number, number, number][] = [
-  [34.6, 23.2, 2, 0.34], [41, 30, 1.8, 0.28], [49, 34.5, 1.9, 0.26], [55, 41, 2.1, 0.22],
-  [63, 45, 2.6, 0.16], [71, 50.5, 3.4, 0.1], [79, 54, 4.6, 0.06], [88, 57, 6, 0.04],
-];
-
-/** Worn footpath: x, z. Several separate runs. */
+/** Trodden sand and earth: x, z. */
 export const PATHS: [number, number][][] = [
-  // beach -> pool
-  [[66, 62], [56, 56], [50, 47], [45, 38], [40, 33]],
-  // beach -> up the south slope -> arch
-  [[62, 74], [50, 80], [41, 92], [28, 90], [20, 78], [9, 82], [6, 96], [12, 108], [13, 117]],
-  // arch -> meadow -> oak
-  [[4, 112], [-10, 92], [-22, 66], [-34, 44], [-46, 26], [-58, 10], [-68, -4], [-78, -16], [-85, -23]],
-  // meadow -> plateau -> forest
-  [[-28, 54], [-16, 34], [-9, 14], [-8, -8], [8, -34], [28, -52], [46, -72], [66, -88], [92, -104], [118, -96], [140, -72], [158, -46], [178, -28]],
-  // arch -> south headland
-  [[18, 124], [40, 136], [64, 150], [92, 166], [116, 170], [137, 174]],
+  [[5.4, -10.9], [3.2, -10.8], [1.0, -10.8], [-1.4, -10.7]],
+  [[3.1, -10.4], [2.2, -7.6], [1.4, -3.6], [0.8, 1.5], [0.2, 7], [-0.4, 12]],
+  [[3.4, -9.4], [5.2, -5.6], [8.0, -4.6], [11.2, -4.2]],
 ];
 
-/** Forest outline (soft edge). */
-export const FOREST: [number, number][] = [
-  [-6, -60], [22, -44], [58, -36], [98, -32], [136, -44], [160, -72], [166, -108], [146, -142], [104, -168],
-  [56, -176], [8, -168], [-26, -144], [-34, -110], [-24, -80],
-];
+/** Area covered by the shallow-water simulation (square). */
+export const SURF = { x0: -48, z0: -27, size: 54 };
 
-/** Rock standing in the sea: x, z, radius, height above water. */
-export const STACKS: [number, number, number, number][] = [
-  [231, 14, 7.5, 15], [240, -2, 4, 6.5], [222, 26, 3, 2.2], [198, 178, 7, 17], [210, 168, 3.6, 5.5], [188, 196, 4, 3],
-  [-248, -22, 8, 12], [-252, 6, 4.5, 4], [-160, -186, 8, 14], [-178, -178, 4, 4.5], [62, -236, 6.5, 9], [78, -230, 3.5, 2.6],
-  [-70, 226, 6, 7], [-206, 158, 5, 5.5], [226, -98, 5, 6], [158, 40, 2.6, 1.0], [150, 34, 1.9, 0.5], [112, 118, 2.2, 1.3],
-  [106, 124, 1.6, 0.9], [136, 116, 1.7, 0.35],
-];
+/** Where the player may walk or swim. */
+export const BOUNDS = { x0: -24, x1: 24, z0: -24.5, z1: 25 };
 
-/** Area covered by the shallow-water surf simulation. */
-export const SURF = { x0: 48, z0: -8, size: 156 };
-
-/** Named camera spots: eye position is above ground (or absolute with `abs`). */
 export interface Spot {
   x: number; z: number; eye?: number; y?: number;
   /** Point looked at. */

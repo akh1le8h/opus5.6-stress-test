@@ -1,6 +1,6 @@
 // Owns the render targets and runs the frame.
 import * as THREE from 'three/webgpu';
-import { float, Fn, ivec2, select, textureLoad, uniform, uv, vec4, type N } from './tsl';
+import { float, Fn, ivec2, select, texture, textureLoad, uniform, uv, vec4, type N } from './tsl';
 import { makeRT, Pass, type Renderer, type RT } from './pass';
 import { makeGBuffer } from './gbuffer';
 import { U } from './frame';
@@ -25,9 +25,17 @@ export class Pipeline {
   readonly gbuffer: RT;
   readonly linZ: RT;
   readonly lit: RT;
+  /** Lit scene with water, fog and particles added; shares the G-buffer's depth. */
+  readonly hdr: RT;
+  /** Linear depth including the water surface. */
+  readonly linZ2: RT;
+  /** Last frame's finished image, for reflections. */
+  readonly previous: N = texture(new THREE.Texture());
+  water: THREE.Scene | null = null;
   post!: Post;
   private pLinZ!: Pass;
   private pLight!: Pass;
+  private pBlit!: Pass;
   private readonly reversed = uniform(1) as N;
   private readonly unjittered = new THREE.Matrix4();
   private readonly lastPos = new THREE.Vector3();
@@ -45,6 +53,8 @@ export class Pipeline {
     this.gbuffer = makeGBuffer(2, 2);
     this.linZ = makeRT(2, 2, { type: THREE.FloatType, format: THREE.RedFormat, filter: 'nearest', name: 'linZ' });
     this.lit = makeRT(2, 2, { name: 'lit' });
+    this.hdr = makeRT(2, 2, { name: 'hdr', depthTexture: this.gbuffer.depthTexture });
+    this.linZ2 = makeRT(2, 2, { type: THREE.FloatType, format: THREE.RedFormat, filter: 'nearest', name: 'linZ2' });
     this.shadows = new Shadows(renderer, quality.shadowSize, quality.shadowSplits, { search: quality.shadowSearch, filter: quality.shadowFilter });
   }
 
@@ -60,7 +70,8 @@ export class Pipeline {
     })());
     this.reversed.value = this.renderer.reversedDepthBuffer ? 1 : 0;
     this.pLight = lightingPass({ gbuffer: this.gbuffer, linZ: this.linZ, shadows: this.shadows, atm, env, ...extra });
-    this.post = new Post(this.width, this.height, this.lit, this.linZ, this.gbuffer, { bloomLevels: 7 });
+    this.pBlit = new Pass('blit', Fn(() => textureLoad(this.lit.texture, ivec2(uv().mul(U.res))))());
+    this.post = new Post(this.width, this.height, this.hdr, this.linZ2, this.gbuffer, { bloomLevels: 7 });
   }
 
   setSize(w: number, h: number) {
@@ -69,6 +80,8 @@ export class Pipeline {
     this.gbuffer.setSize(w, h);
     this.linZ.setSize(w, h);
     this.lit.setSize(w, h);
+    this.hdr.setSize(w, h);
+    this.linZ2.setSize(w, h);
     this.post?.setSize(w, h);
     U.res.value.set(w, h);
     U.invRes.value.set(1 / w, 1 / h);
@@ -128,7 +141,16 @@ export class Pipeline {
       r.autoClear = false;
       this.pLinZ.render(r, this.linZ);
     });
+    this.previous.value = this.post.history.read.texture;
     P.section('lighting', () => this.pLight.render(r, this.lit));
+    P.section('water', () => {
+      this.pBlit.render(r, this.hdr);
+      if (this.water) {
+        r.setRenderTarget(this.hdr);
+        r.render(this.water, this.camera);
+      }
+      this.pLinZ.render(r, this.linZ2);
+    });
     P.section('post', () => {
       this.post.resolve(r);
       this.post.output(r, target, dt);

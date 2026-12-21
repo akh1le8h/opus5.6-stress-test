@@ -4,7 +4,7 @@
 //   2  rgba16f   object motion (uv units, camera motion excluded), translucency, F0
 //   depth 32f    reversed where supported
 import * as THREE from 'three/webgpu';
-import { Discard, float, Fn, max, normalize, outputStruct, select, sqrt, varying, vec2, vec4, type N } from './tsl';
+import { Discard, float, Fn, max, normalize, outputStruct, sqrt, varying, vec2, vec4, type N } from './tsl';
 import { makeRT, type RT } from './pass';
 import { U } from './frame';
 
@@ -60,21 +60,16 @@ export function surfaceMaterial(o: SurfaceMaterial): THREE.NodeMaterial {
     motion = a.xy.div(max(a.w, 1e-4)).sub(b.xy.div(max(b.w, 1e-4))).mul(vec2(0.5, -0.5));
   }
 
-  const out = (i: 0 | 1 | 2) => {
+  // The surface is evaluated once and its results fan out to the three targets.
+  const g1 = vec4(0).toVar(), g2 = vec4(0).toVar();
+  const g0 = Fn(() => {
+    if (o.alpha) Discard(o.alpha.lessThan(o.cut ?? 0.5));
     const s = o.surface();
-    if (i === 0) return vec4(sqrt(max(s.albedo, 0)), s.ao ?? float(1));
-    if (i === 1) return vec4(normalize(s.normal), s.rough);
-    return vec4(motion, s.trans ?? float(0), s.f0 ?? float(0.04));
-  };
-  if (o.alpha) {
-    const kill = Fn(() => {
-      Discard(o.alpha.lessThan(o.cut ?? 0.5));
-      return out(0);
-    })();
-    m.fragmentNode = outputStruct(kill, out(1), out(2));
-  } else {
-    m.fragmentNode = outputStruct(out(0), out(1), out(2));
-  }
+    g1.assign(vec4(normalize(s.normal), s.rough));
+    g2.assign(vec4(motion, s.trans ?? float(0), s.f0 ?? float(0.04)));
+    return vec4(sqrt(max(s.albedo, 0)), s.ao ?? float(1));
+  })();
+  m.fragmentNode = outputStruct(g0, g1, g2);
   return m;
 }
 
@@ -87,4 +82,3 @@ export function shadowMaterial(name: string, clip: N, side: THREE.Side = THREE.D
     : vec4(0);
   return m;
 }
-void select;

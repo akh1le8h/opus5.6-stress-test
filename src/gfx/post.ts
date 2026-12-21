@@ -132,7 +132,8 @@ export class Post {
       });
       const L = s.div(n).toVar();
       // Night is meant to look like night: the darker the scene, the less the meter lifts it.
-      const key = mix(float(-2.45), float(-4.7), smoothstep(-1.5, -9.5, L));
+      // Bright sand and sky deserve to look bright: daylight is exposed a little over neutral.
+      const key = mix(mix(float(-1.3), float(-2.0), smoothstep(0.7, -1.8, L)), float(-4.9), smoothstep(-1.5, -9.0, L));
       const target = clamp(key.sub(L), -6, 10.5).add(this.ev);
       const prev = log2(max(textureLoad(this.texExp, ivec2(0, 0)).x, 1e-6));
       return vec4(exp2(mix(prev, target, this.adaptRate)), L, 0, 1);
@@ -214,7 +215,7 @@ export class Post {
       const h = hash22(gp.add(vec2(fract(U.frame.mul(0.618)).mul(1711), fract(U.frame.mul(0.381)).mul(977)))).toVar();
       const gauss = h.x.add(h.y).sub(1);
       const lum = luminance(o);
-      o.addAssign(gauss.mul(0.026).mul(this.grain).mul(sqrt(max(lum, 0.0)).mul(float(1.15).sub(lum)).add(0.08)));
+      o.addAssign(gauss.mul(0.015).mul(this.grain).mul(sqrt(max(lum, 0.0)).mul(float(1.15).sub(lum)).add(0.08)));
       const srgb = select(o.lessThan(vec3(0.0031308)), o.mul(12.92), pow(max(o, 1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055));
       return vec4(saturate(srgb.add(h.y.sub(0.5).div(255))), 1);
     })();

@@ -1,4 +1,4 @@
-// node tools/shots.mjs [spot,spot|all] [--out=dir] [--q=preview] [--webgl] [--size=WxH] [--frames=N] [--hour=H]
+// node tools/shots.mjs [spot,spot|all] [--cam=x,y,z,tx,ty,tz,hour,fov;...] [--out=dir] [--q=preview] [--webgl] [--size=WxH] [--frames=N] [--hour=H]
 import { mkdirSync } from 'node:fs';
 import { ensureServer, openPage, BASE } from './browser.mjs';
 const args = process.argv.slice(2);
@@ -18,16 +18,19 @@ try {
   const info = await page.evaluate(() => window.__driftError ?? { b: window.__drift.backend, a: window.__drift.adapter, spots: window.__drift.spots });
   console.log(`ready in ${((Date.now() - t0) / 1000).toFixed(1)} s`, JSON.stringify(info.b ? [info.b, info.a] : info));
   const list = names === 'all' ? info.spots : names === 'main' ? info.spots.slice(0, 8) : names.split(',');
+  if (flags.cam) list.length = 0;
+  for (const [i, c] of (flags.cam ?? '').split(';').filter(Boolean).entries()) list.push(`cam${i}:${c}`);
   for (const s of list) {
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: 412, height: 892 });
     const r = await page.evaluate(async ([s, n, hour]) => {
-      window.__drift.go(s, hour ? Number(hour) : undefined);
+      if (s.startsWith('cam')) window.__drift.look(s.split(':')[1].split(',').map(Number));
+      else window.__drift.go(s, hour ? Number(hour) : undefined);
       await window.__drift.frames(4);
       const t = performance.now();
       await window.__drift.frames(n);
       return { ms: (performance.now() - t) / n, ...window.__drift.stats() };
     }, [s, Number(flags.frames ?? 40), flags.hour ?? '']);
-    await page.screenshot({ path: `${out}/${s}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
+    await page.screenshot({ path: `${out}/${s.split(':')[0]}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
     console.log(`${s.padEnd(16)} ${(1000 / r.ms).toFixed(1)} fps  ${r.ms.toFixed(1)} ms  ${r.calls} calls  ${(r.triangles / 1e6).toFixed(2)} Mtri  gpu ${Object.entries(r.gpu).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')}`);
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: w, height: h });
   }

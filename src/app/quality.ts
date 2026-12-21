@@ -10,6 +10,10 @@ export interface Quality {
   shadowFilter: number;
   terrainGrid: number;
   textureSize: number;
+  /** Shallow-water cells per side, caustic grid, reflection march steps. */
+  surfCells: number;
+  causticGrid: number;
+  ssrSteps: number;
 }
 
 export const FULL: Quality = {
@@ -17,11 +21,14 @@ export const FULL: Quality = {
   scale: 1,
   maxPixels: 2560 * 1440,
   shadowSize: 2048,
-  shadowSplits: [9, 30, 95, 360],
+  shadowSplits: [6, 17, 48, 150],
   shadowSearch: 12,
   shadowFilter: 20,
   terrainGrid: 256,
   textureSize: 2048,
+  surfCells: 512,
+  causticGrid: 340,
+  ssrSteps: 36,
 };
 
 export const PREVIEW: Quality = {
@@ -29,9 +36,12 @@ export const PREVIEW: Quality = {
   scale: 0.6,
   maxPixels: 1280 * 720,
   shadowSize: 1024,
-  shadowSplits: [12, 40, 120, 320],
+  shadowSplits: [9, 26, 60, 150],
   shadowSearch: 5,
   shadowFilter: 7,
   terrainGrid: 128,
   textureSize: 1024,
+  surfCells: 256,
+  causticGrid: 160,
+  ssrSteps: 14,
 };

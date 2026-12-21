@@ -1,8 +1,12 @@
 // Everything the generator workers can do.
-import { finishHeightfield, shapeRows } from '../world/heightfield';
+import { farRows, maskRows, shapeRows } from '../world/heightfield';
+import { buildRock } from '../world/rockgen';
 
+type Rows = { from: number; to: number };
 export const jobs = {
-  heightRows: (a: { from: number; to: number }) => shapeRows(a.from, a.to),
-  heightFinish: (a: { h: Float32Array }) => finishHeightfield(a.h),
+  heightRows: (a: Rows) => shapeRows(a.from, a.to),
+  farRows: (a: Rows) => farRows(a.from, a.to),
+  maskRows: (a: Rows) => maskRows(a.from, a.to),
+  rock: buildRock,
 };
 export type Jobs = typeof jobs;

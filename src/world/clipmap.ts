@@ -1,7 +1,7 @@
 // Nested square grids centred on the camera. Each level doubles the cell size; vertices slide onto
 // the coarser grid before a level ends, so there are no cracks and no popping.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, floor, fract, max, smoothstep, uniform, type N } from '../gfx/tsl';
+import { abs, attribute, fract, max, smoothstep, uniform, type N } from '../gfx/tsl';
 import { U } from '../gfx/frame';
 
 export class Clipmap {
@@ -42,8 +42,8 @@ export class Clipmap {
 
     this.cell = (uniform(1) as N).onObjectUpdate((f: { object: THREE.Object3D }) => f.object.userData.cell);
     const g = attribute('position', 'vec3').xz;
-    const step2 = this.cell.mul(2);
-    const origin = floor(U.camPos.xz.div(step2)).mul(step2);
+    // Snapped on the CPU: float32 rounding in the shader could disagree and open a crack.
+    const origin = (uniform(new THREE.Vector2()) as N).onObjectUpdate((f: { object: THREE.Object3D }) => f.object.userData.origin);
     const raw = origin.add(g.mul(this.cell));
     const d = abs(raw.sub(U.camPos.xz)).div(this.cell.mul(n / 2));
     const a = smoothstep(0.72, 0.92, max(d.x, d.y));
@@ -56,6 +56,7 @@ export class Clipmap {
       const m = new THREE.Mesh(i + from === 0 ? this.full : this.rings[0], material);
       m.userData.cell = lv.cell;
       m.userData.level = i + from;
+      m.userData.origin = new THREE.Vector2();
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       return m;
@@ -76,7 +77,8 @@ export class Clipmap {
       return dx + dz * 2;
     });
     for (const set of this.sets) for (const m of set) {
-      const l = m.userData.level as number;
+      const l = m.userData.level as number, s = this.levels[l].cell * 2;
+      (m.userData.origin as THREE.Vector2).set(Math.floor(cam.x / s) * s, Math.floor(cam.z / s) * s);
       if (l > 0 && m.geometry !== this.full) m.geometry = this.rings[off[l]];
     }
   }

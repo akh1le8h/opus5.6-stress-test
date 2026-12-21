@@ -1,0 +1,128 @@
+// Assembles the cove: generates its data, creates every system and keeps them ticking.
+import * as THREE from 'three/webgpu';
+import type { Quality } from '../app/quality';
+import type { Renderer } from '../gfx/pass';
+import type { Pipeline } from '../gfx/pipeline';
+import { U } from '../gfx/frame';
+import { bakeNoise } from '../gfx/noisetex';
+import { ign } from '../gfx/noise';
+import { project } from '../gfx/screen';
+import { traceReflection } from '../gfx/ssr';
+import { clamp, exp, float, If, max, mix, pow, smoothstep, sqrt, texture, vec3, vec4 } from '../gfx/tsl';
+import { Pool } from '../gen/pool';
+import { cached } from '../gen/cache';
+import { Atmosphere } from '../sky/atmosphere';
+import { EnvMap } from '../sky/envmap';
+import { setHour } from '../sky/celestial';
+import { Caustics, EXTINCT } from '../water/caustics';
+import { bakeFoam } from '../water/foam';
+import { WindSea } from '../water/fft';
+import { Surf } from '../water/surf';
+import { Water } from '../water/water';
+import { buildHeight } from './build';
+import { Ground } from './ground';
+import { ROCKS } from './layout';
+import { Materials } from './materials';
+import type { MeshData } from './mesher';
+import { drawSolids, Rocks } from './rocks';
+import { Surfaces } from './surfaces';
+import { Terrain } from './terrain';
+
+export type Progress = (label: string, fraction: number) => Promise<void>;
+
+export class Cove {
+  hour = 18;
+  private envHour = -1;
+  private envWait = 0;
+
+  private constructor(
+    private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
+    private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
+    private readonly water: Water, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics,
+  ) {}
+
+  static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
+    const pool = new Pool();
+    await progress('Shaping the sand', 0.02);
+    const ground = new Ground(await buildHeight(pool));
+    // Heavy generators run side by side while the GPU bakes textures.
+    const rockData = cached('rocks', 'v1', () => Promise.all(ROCKS.map((s) => pool.run('rock', { ...s, groundY: ground.at(s.x, s.z) }))));
+
+    await progress('Grinding stone, weaving grass', 0.15);
+    ground.bake(r);
+    bakeNoise(r);
+    bakeFoam(r);
+    const mats = new Materials(q.textureSize);
+    await mats.bake(r, (d, t) => progress('Grinding stone, weaving grass', 0.15 + 0.25 * (d / t)));
+    const surfaces = new Surfaces(mats);
+
+    const atm = new Atmosphere();
+    const env = new EnvMap(r, atm, null);
+    const surf = new Surf(q.surfCells, q.surfCells * 2, (xz) => ground.heightAt(xz));
+    const sea = new WindSea(4.2, new THREE.Vector2(0.94, -0.34), [0.55, 0.8, 0.9]);
+    const caustics = new Caustics(sea, q.causticGrid);
+    const terrain = new Terrain(ground, surfaces, pipe.shadows, pipe.opaque, (xz, y) => surf.sand(xz, y),
+      { grid: q.terrainGrid, levels: 9, cell: q.name === 'full' ? 0.024 : 0.05 });
+
+    await progress('Splitting granite', 0.45);
+    const parts: MeshData[] = await rockData;
+    const rocks = new Rocks(parts, surfaces, surf, pipe.shadows, pipe.opaque);
+    surf.init(r, drawSolids(r, [rocks.mesh.geometry], q.surfCells));
+
+    const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
+      { grid: q.terrainGrid, levels: 12, cell: q.name === 'full' ? 0.05 : 0.1, ssr: q.ssrSteps });
+    pipe.water = water.scene;
+
+    pipe.build(atm, env, {
+      skyOcclusion: (wp) => texture(ground.occlusion.texture, ground.mapUv(wp.xz)).level(0),
+      waterLight: (wp, n) => {
+        const d = surf.submersion(wp, n).toVar();
+        const under = smoothstep(0.0, 0.004, d).toVar();
+        const cosr = sqrt(float(1).sub(float(1).sub(U.lightDir.y.mul(U.lightDir.y)).div(1.7822)));
+        const ext = vec3(...EXTINCT), deep = max(d, 0).toVar();
+        const enter = float(1).sub(pow(float(1).sub(U.lightDir.y.max(0)), 5).mul(0.98).add(0.02));
+        const direct = exp(ext.mul(deep.div(cosr)).negate()).mul(enter).mul(caustics.at(wp, deep));
+        return { direct: mix(vec3(1), direct, under), sky: mix(vec3(1), exp(ext.mul(deep.mul(1.25)).negate()).mul(0.93), under) };
+      },
+      reflections: (_q, wp, R, rough) => {
+        const out = vec4(0).toVar();
+        If(rough.lessThan(0.4), () => {
+          const h = traceReflection(pipe.linZ, (_uv, p) => {
+            const u = project(U.prevViewProj, vec4(p, 1)).uv;
+            return texture(pipe.previous, clamp(u, 0, 1)).level(0).xyz;
+          }, wp, R, ign(wp.xz.mul(977), U.frame.mod(64)), { steps: q.ssrSteps, reach: 40 }).toVar();
+          out.assign(vec4(h.xyz, h.w.mul(smoothstep(0.4, 0.22, rough))));
+        });
+        return out;
+      },
+    });
+
+    // Let the sea settle into its rhythm before anyone looks.
+    for (let i = 0; i < 260; i++) {
+      surf.update(r, 0.1, 16);
+      if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
+    }
+    pool.dispose();
+    return new Cove(r, pipe, ground, atm, env, terrain, water, surf, sea, caustics);
+  }
+
+  /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
+  update(dt: number) {
+    const { r, pipe } = this;
+    setHour(this.hour);
+    this.terrain.clip.update(pipe.camera.position);
+    this.water.update(pipe.camera.position);
+    pipe.prof.section('sea', () => {
+      this.surf.update(r, dt);
+      this.sea.update(r);
+      this.caustics.update(r);
+    });
+    this.atm.update(r);
+    this.envWait -= dt;
+    if (this.envHour !== this.hour && (this.envWait <= 0 || Math.abs(this.envHour - this.hour) > 0.5)) {
+      this.env.update(r);
+      this.envHour = this.hour;
+      this.envWait = 0.25;
+    }
+  }
+}

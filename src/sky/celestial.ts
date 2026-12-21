@@ -8,11 +8,12 @@ import { fbm2, gnoise3, hash33, worley2 } from '../gfx/noise';
 import { U } from '../gfx/frame';
 import { E_MOON, E_SUN, transmittanceCPU, type Atmosphere } from './atmosphere';
 
-const LAT = THREE.MathUtils.degToRad(40);
-const SUN_DECL = THREE.MathUtils.degToRad(8);
-const MOON_DECL = THREE.MathUtils.degToRad(-6);
-/** Hour at which the nearly full moon crosses the south. */
-const MOON_TRANSIT = 24.83;
+// A summer evening at 42 degrees north: the sun goes down in the west-north-west, over the sea.
+const LAT = THREE.MathUtils.degToRad(42);
+const SUN_DECL = THREE.MathUtils.degToRad(17);
+const MOON_DECL = THREE.MathUtils.degToRad(-4);
+/** Hour at which the moon crosses the south. It is a few days before full and stands over the sea at night. */
+const MOON_TRANSIT = 19.6;
 
 const starSpin = uniform(new THREE.Matrix3()) as N;
 

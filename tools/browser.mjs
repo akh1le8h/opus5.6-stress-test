@@ -35,12 +35,14 @@ export async function openPage(url, { width = 1280, height = 720, dpr = 1, mobil
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--enable-precise-memory-info'],
   });
   const page = ctx.pages()[0] ?? await ctx.newPage();
-  const errors = [];
+  const errors = [], seen = new Map();
   page.on('console', (m) => {
     const t = m.type();
     const text = m.text();
     if (t === 'error' || t === 'warning') errors.push(`[${t}] ${text}`);
-    if (!quiet && t !== 'debug') console.log(`  ${t}: ${text.slice(0, 1500)}`);
+    const n = (seen.get(text) ?? 0) + 1;
+    seen.set(text, n);
+    if (!quiet && t !== 'debug' && n === 1 && seen.size < 12) console.log(`  ${t}: ${text.slice(0, 900)}`);
   });
   page.on('pageerror', (e) => { errors.push(`[pageerror] ${e.message}`); console.log('  PAGEERROR', e.stack?.slice(0, 1500)); });
   page.on('crash', () => { errors.push('[crash]'); console.log('  PAGE CRASHED'); });

@@ -1,19 +1,17 @@
-// Named views. The first eight are the ones every build step is judged from.
+// Named views. The first seven are the ones every build step is judged from.
 import type { Spot } from '../world/layout';
 
 export const SPOTS: Record<string, Spot> = {
-  // The eight review views
-  'cove-sunrise': { x: 70.5, z: 80, eye: 1.62, look: [140, 3.2, 62], hour: 6.12, fov: 60 },
-  'waterfall-noon': { x: 38.5, z: 25.5, eye: 1.62, look: [14, 10.2, 11.5], hour: 12.1, fov: 66 },
-  'oak-golden': { x: -61, z: -20.5, eye: 1.62, look: [-88, 52.5, -28], hour: 17.65, fov: 62 },
-  'forest-shafts': { x: 62, z: -88, eye: 1.62, look: [92, 28.5, -80], hour: 7.5, fov: 64 },
-  'beach-moon': { x: 66, z: 64, eye: 1.62, look: [140, 5.5, 100], hour: 21.6, fov: 58 },
-  'pool-under': { x: 29.5, z: 20.5, y: 3.05, look: [18, 3.6, 11], hour: 12.1, fov: 72 },
-  'island-cliff': { x: 143, z: 171, eye: 2.2, look: [-22, 14, 10], hour: 9.6, fov: 58 },
-  'phone': { x: 64, z: 92, eye: 1.62, look: [96, 6, 40], hour: 16.2, fov: 68 },
+  'cove-wide': { x: 10.2, z: 20.4, eye: 1.7, look: [-6.5, 1.5, -4], hour: 18.35, fov: 52 },
+  'shore-close': { x: -2.6, z: 1.6, eye: 0.62, look: [-6.4, 0.02, -1.6], hour: 18.2, fov: 42 },
+  'tree-sun': { x: 9.4, z: 18.6, eye: 1.25, look: [-2, 3.3, 14.4], hour: 18.55, fov: 56 },
+  'hut-inside': { x: 10.6, z: -8.2, y: 3.32, look: [5.4, 2.7, -13.2], hour: 17.6, fov: 66 },
+  'wildlife': { x: -1.6, z: -3.2, eye: 0.35, look: [-4.0, 0.25, -4.6], hour: 17.9, fov: 34 },
+  'porch-sunset': { x: 6.6, z: -5.6, eye: 1.7, look: [3.6, 2.2, -12], hour: 19.05, fov: 46 },
+  'cove-night': { x: 2.2, z: 7.6, eye: 1.7, look: [4.5, 1.9, -11], hour: 21.4, fov: 56 },
   // Extra angles
-  'arch-dusk': { x: -3, z: 131, eye: 1.62, look: [40, 26, 100], hour: 18.15, fov: 58 },
-  'cliff-sea': { x: 176, z: -8, eye: 1.7, look: [205, 8, 60], hour: 10.5, fov: 62 },
-  'meadow': { x: -36, z: 58, eye: 1.2, look: [-88, 44, -20], hour: 15.5, fov: 58 },
-  'aerial': { x: 235, z: 215, y: 118, look: [0, 8, 0], hour: 10.2, fov: 50 },
+  'beach-noon': { x: 1.4, z: 9.5, eye: 1.65, look: [-9, 0.4, -9], hour: 13, fov: 60 },
+  'from-sea': { x: -15, z: 3.5, eye: 2.4, look: [6, 1.8, -6], hour: 17.8, fov: 52 },
+  'above': { x: -30, z: 30, y: 26, look: [2, 0, -2], hour: 17.2, fov: 50 },
+  'phone': { x: 1.2, z: 12.4, eye: 1.65, look: [-7.5, 1.0, -6], hour: 18.3, fov: 62 },
 };

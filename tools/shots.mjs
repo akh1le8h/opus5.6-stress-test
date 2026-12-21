@@ -1,0 +1,38 @@
+// node tools/shots.mjs [spot,spot|all] [--out=dir] [--q=preview] [--webgl] [--size=WxH] [--frames=N] [--hour=H]
+import { mkdirSync } from 'node:fs';
+import { ensureServer, openPage, BASE } from './browser.mjs';
+const args = process.argv.slice(2);
+const names = args.find((a) => !a.startsWith('--')) ?? 'all';
+const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v = '1'] = a.slice(2).split('='); return [k, v]; }));
+const out = flags.out ?? '.tmp/shots';
+mkdirSync(out, { recursive: true });
+const [w, h] = (flags.size ?? '1280x720').split('x').map(Number);
+const stop = await ensureServer();
+const q = new URLSearchParams({ bench: '1', ...(flags.q ? { q: flags.q } : {}), ...(flags.webgl ? { gl: 'webgl' } : {}) });
+for (const kv of (flags.p ?? '').split(',').filter(Boolean)) { const [k, v = '1'] = kv.split(':'); q.set(k, v); }
+const { browser, page, errors } = await openPage(`${BASE}?${q}`, { width: w, height: h, dpr: Number(flags.dpr ?? 1), profile: flags.profile ?? 'main' });
+let code = 0;
+try {
+  const t0 = Date.now();
+  await page.waitForFunction(() => window.__drift?.ready || window.__driftError, null, { timeout: Number(flags.timeout ?? 180000) });
+  const info = await page.evaluate(() => window.__driftError ?? { b: window.__drift.backend, a: window.__drift.adapter, spots: window.__drift.spots });
+  console.log(`ready in ${((Date.now() - t0) / 1000).toFixed(1)} s`, JSON.stringify(info.b ? [info.b, info.a] : info));
+  const list = names === 'all' ? info.spots : names === 'main' ? info.spots.slice(0, 8) : names.split(',');
+  for (const s of list) {
+    if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: 412, height: 892 });
+    const r = await page.evaluate(async ([s, n, hour]) => {
+      window.__drift.go(s, hour ? Number(hour) : undefined);
+      await window.__drift.frames(4);
+      const t = performance.now();
+      await window.__drift.frames(n);
+      return { ms: (performance.now() - t) / n, ...window.__drift.stats() };
+    }, [s, Number(flags.frames ?? 40), flags.hour ?? '']);
+    await page.screenshot({ path: `${out}/${s}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
+    console.log(`${s.padEnd(16)} ${(1000 / r.ms).toFixed(1)} fps  ${r.ms.toFixed(1)} ms  ${r.calls} calls  ${(r.triangles / 1e6).toFixed(2)} Mtri  gpu ${Object.entries(r.gpu).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')}`);
+    if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: w, height: h });
+  }
+} catch (e) { console.log('SHOTS FAILED', e.message); code = 1; }
+console.log(`console problems: ${errors.length}`);
+await browser.close();
+stop();
+process.exit(code);

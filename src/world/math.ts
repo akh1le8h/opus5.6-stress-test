@@ -66,14 +66,17 @@ export function noise3(x: number, y: number, z: number, seed = 0): number {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
   const fx = x - xi, fy = y - yi, fz = z - zi;
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const zs = zi + seed * 7919;
-  const g = (ox: number, oy: number, oz: number) => {
-    const h = (ih(xi + ox, yi + oy, zs + oz) & 15) * 3;
-    return G3[h] * (fx - ox) + G3[h + 1] * (fy - oy) + G3[h + 2] * (fz - oz);
-  };
-  const a = lerp(lerp(g(0, 0, 0), g(1, 0, 0), u), lerp(g(0, 1, 0), g(1, 1, 0), u), v);
-  const b = lerp(lerp(g(0, 0, 1), g(1, 0, 1), u), lerp(g(0, 1, 1), g(1, 1, 1), u), v);
+  const hx0 = Math.imul(xi, 374761393), hx1 = Math.imul(xi + 1, 374761393), hy0 = Math.imul(yi, 668265263), hy1 = Math.imul(yi + 1, 668265263);
+  const zs = zi + seed * 7919, hz0 = Math.imul(zs, 1274126177), hz1 = Math.imul(zs + 1, 1274126177);
+  const gx = fx - 1, gy = fy - 1, gz = fz - 1;
+  const a = lerp(lerp(corner(hx0 ^ hy0 ^ hz0, fx, fy, fz), corner(hx1 ^ hy0 ^ hz0, gx, fy, fz), u), lerp(corner(hx0 ^ hy1 ^ hz0, fx, gy, fz), corner(hx1 ^ hy1 ^ hz0, gx, gy, fz), u), v);
+  const b = lerp(lerp(corner(hx0 ^ hy0 ^ hz1, fx, fy, gz), corner(hx1 ^ hy0 ^ hz1, gx, fy, gz), u), lerp(corner(hx0 ^ hy1 ^ hz1, fx, gy, gz), corner(hx1 ^ hy1 ^ hz1, gx, gy, gz), u), v);
   return lerp(a, b, w);
+}
+function corner(h: number, x: number, y: number, z: number): number {
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  const k = ((h ^ (h >>> 16)) & 15) * 3;
+  return G3[k] * x + G3[k + 1] * y + G3[k + 2] * z;
 }
 
 export function fbm2(x: number, y: number, oct: number, seed = 0, gain = 0.5): number {

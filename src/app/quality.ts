@@ -14,6 +14,8 @@ export interface Quality {
   surfCells: number;
   causticGrid: number;
   ssrSteps: number;
+  /** Share of the full number of grass blades. */
+  grass: number;
 }
 
 export const FULL: Quality = {
@@ -29,6 +31,7 @@ export const FULL: Quality = {
   surfCells: 512,
   causticGrid: 340,
   ssrSteps: 36,
+  grass: 1,
 };
 
 export const PREVIEW: Quality = {
@@ -44,4 +47,5 @@ export const PREVIEW: Quality = {
   surfCells: 256,
   causticGrid: 160,
   ssrSteps: 14,
+  grass: 0.3,
 };

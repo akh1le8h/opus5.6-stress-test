@@ -1,6 +1,7 @@
 // Everything the generator workers can do.
 import { farRows, maskRows, shapeRows } from '../world/heightfield';
 import { buildRock } from '../world/rockgen';
+import { buildOldTree, buildShrub } from '../world/treegen';
 
 type Rows = { from: number; to: number };
 export const jobs = {
@@ -8,5 +9,7 @@ export const jobs = {
   farRows: (a: Rows) => farRows(a.from, a.to),
   maskRows: (a: Rows) => maskRows(a.from, a.to),
   rock: buildRock,
+  oldTree: () => buildOldTree(),
+  shrub: buildShrub,
 };
 export type Jobs = typeof jobs;

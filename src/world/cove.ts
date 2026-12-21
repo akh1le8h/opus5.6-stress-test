@@ -20,13 +20,15 @@ import { WindSea } from '../water/fft';
 import { Surf } from '../water/surf';
 import { Water } from '../water/water';
 import { buildHeight } from './build';
+import { Grass } from './grass';
 import { Ground } from './ground';
-import { ROCKS } from './layout';
+import { ROCKS, TREE } from './layout';
 import { Materials } from './materials';
 import type { MeshData } from './mesher';
 import { drawSolids, Rocks } from './rocks';
 import { Surfaces } from './surfaces';
 import { Terrain } from './terrain';
+import { plantTree } from './tree';
 
 export type Progress = (label: string, fraction: number) => Promise<void>;
 
@@ -38,7 +40,7 @@ export class Cove {
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics,
   ) {}
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
@@ -46,7 +48,9 @@ export class Cove {
     await progress('Shaping the sand', 0.02);
     const ground = new Ground(await buildHeight(pool));
     // Heavy generators run side by side while the GPU bakes textures.
-    const rockData = cached('rocks', 'v1', () => Promise.all(ROCKS.map((s) => pool.run('rock', { ...s, groundY: ground.at(s.x, s.z) }))));
+    const rockArgs = ROCKS.map((s) => ({ ...s, groundY: Math.round(ground.at(s.x, s.z) * 1000) / 1000 }));
+    const rockData = cached('rocks', rockArgs.map((s) => s.groundY).join(), () => Promise.all(rockArgs.map((s) => pool.run('rock', s))));
+    const treeData = cached('trees', 'old', () => pool.run('oldTree', undefined));
 
     await progress('Grinding stone, weaving grass', 0.15);
     ground.bake(r);
@@ -64,10 +68,15 @@ export class Cove {
     const terrain = new Terrain(ground, surfaces, pipe.shadows, pipe.opaque, (xz, y) => surf.sand(xz, y),
       { grid: q.terrainGrid, levels: 9, cell: q.name === 'full' ? 0.024 : 0.05 });
 
+    const grass = new Grass(ground, pipe.shadows, pipe.opaque, q.grass);
+
     await progress('Splitting granite', 0.45);
     const parts: MeshData[] = await rockData;
     const rocks = new Rocks(parts, surfaces, surf, pipe.shadows, pipe.opaque);
     surf.init(r, drawSolids(r, [rocks.mesh.geometry], q.surfCells));
+
+    await progress('Growing the old tree', 0.55);
+    plantTree(await treeData, new THREE.Vector3(TREE.x, ground.at(TREE.x, TREE.z), TREE.z), 'oak', surfaces, pipe.opaque, pipe.shadows, 0.2);
 
     const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
       { grid: q.terrainGrid, levels: 12, cell: q.name === 'full' ? 0.05 : 0.1, ssr: q.ssrSteps });
@@ -103,7 +112,7 @@ export class Cove {
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, surf, sea, caustics);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics);
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
@@ -112,6 +121,7 @@ export class Cove {
     setHour(this.hour);
     this.terrain.clip.update(pipe.camera.position);
     this.water.update(pipe.camera.position);
+    this.grass.update(pipe.camera);
     pipe.prof.section('sea', () => {
       this.surf.update(r, dt);
       this.sea.update(r);

@@ -112,7 +112,7 @@ const recipes: Record<LayerName, Recipe> = {
     },
     color: ({ q, id, a, b, c, h }) => {
       const tone = F(q, 4, 4, 0.55, 12);
-      const base = mix(vec3(0.60, 0.515, 0.395), vec3(0.72, 0.65, 0.535), tone.mul(0.5).add(0.5).add(b.mul(0.18)).sub(c.mul(0.2)));
+      const base = mix(vec3(0.585, 0.52, 0.405), vec3(0.705, 0.655, 0.55), tone.mul(0.5).add(0.5).add(b.mul(0.18)).sub(c.mul(0.2)));
       const g1 = grain(q, 1000, 21), g2 = grain(q, 700, 22), g3 = grain(q, 520, 23);
       const speck = base.mul(g1.mul(0.42).add(0.8)).toVar();
       speck.assign(mix(speck, vec3(0.13, 0.1, 0.075), smoothstep(0.86, 0.93, g2).mul(0.75)));

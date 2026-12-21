@@ -4,7 +4,7 @@
 //   2  rgba16f   object motion (uv units, camera motion excluded), translucency, F0
 //   depth 32f    reversed where supported
 import * as THREE from 'three/webgpu';
-import { Discard, float, Fn, max, normalize, outputStruct, sqrt, varying, vec2, vec4, type N } from './tsl';
+import { Discard, float, Fn, max, normalize, outputStruct, sqrt, varyingProperty, vec2, vec4, type N } from './tsl';
 import { makeRT, type RT } from './pass';
 import { U } from './frame';
 
@@ -20,10 +20,10 @@ export interface Surface {
 
 export interface SurfaceMaterial {
   name: string;
-  /** World position (vertex stage). */
-  position: N;
-  /** World position one frame earlier; omit for static geometry. */
-  prevPosition?: N;
+  /** World position (vertex stage), for geometry that needs no program of its own. */
+  position?: N;
+  /** Vertex program: returns the world position now and one frame earlier, and may assign varyings. */
+  vertex?: () => { position: N; prev: N };
   surface: () => Surface;
   /** Coverage 0..1; fragments below `cut` are dropped. */
   alpha?: N;
@@ -50,14 +50,19 @@ function base(name: string, side: THREE.Side) {
 /** Material that writes the G-buffer. */
 export function surfaceMaterial(o: SurfaceMaterial): THREE.NodeMaterial {
   const m = base(o.name, o.side ?? THREE.FrontSide);
-  m.vertexNode = U.viewProj.mul(vec4(o.position, 1));
-
   let motion: N = vec2(0);
-  if (o.prevPosition) {
+  if (o.vertex) {
     // Motion of the object itself: where this point was, minus where it would have been had it stood still.
-    const a = varying(U.prevViewProj.mul(vec4(o.position, 1)));
-    const b = varying(U.prevViewProj.mul(vec4(o.prevPosition, 1)));
-    motion = a.xy.div(max(a.w, 1e-4)).sub(b.xy.div(max(b.w, 1e-4))).mul(vec2(0.5, -0.5));
+    const a = varyingProperty('vec3', 'vMotionA'), b = varyingProperty('vec3', 'vMotionB');
+    m.vertexNode = Fn(() => {
+      const v = o.vertex!();
+      a.assign(U.prevViewProj.mul(vec4(v.position, 1)).xyw);
+      b.assign(U.prevViewProj.mul(vec4(v.prev, 1)).xyw);
+      return U.viewProj.mul(vec4(v.position, 1));
+    })();
+    motion = a.xy.div(max(a.z, 1e-4)).sub(b.xy.div(max(b.z, 1e-4))).mul(vec2(0.5, -0.5));
+  } else {
+    m.vertexNode = U.viewProj.mul(vec4(o.position, 1));
   }
 
   // The surface is evaluated once and its results fan out to the three targets.

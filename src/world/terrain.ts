@@ -44,8 +44,9 @@ export class Terrain {
     const deep = smoothstep(-0.16, -0.55, y.add(n.y.sub(0.5).mul(0.25))).toVar();
     const shingle = fray(a.z, 0.9).mul(far.oneMinus()).toVar();
     const sand = max(fray(a.x), deep).toVar();
-    const scarp = b.z.mul(float(1).sub(sand.mul(0.4))).toVar();
+    const scarp = smoothstep(0.3, 0.62, b.z.add(n.x.sub(0.5).mul(0.7))).mul(deep.oneMinus()).mul(0.95).toVar();
     const track = a.y.toVar();
+    sand.mulAssign(scarp.oneMinus());
     const land = sand.oneMinus().toVar();
     // Fallen leaves under the tree, thickest near the trunk and blown into hollows.
     const td = xz.sub(vec2(TREE.x - 1.6, TREE.z)).length();

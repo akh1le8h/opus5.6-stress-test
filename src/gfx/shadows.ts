@@ -94,14 +94,15 @@ export class Shadows {
   }
 
   /** Draws the casters. `which` limits the work to some cascades (far ones may refresh less often). */
-  render(r: Renderer, which: (i: number) => boolean, beforeCascade?: (i: number, cam: THREE.OrthographicCamera, radius: number) => void) {
+  render(r: Renderer, which: (i: number) => boolean) {
     let first = true;
     this.cascades.forEach((c, i) => {
       if (!which(i)) return;
       this.rt.viewport.set((i % 2) * this.size, Math.floor(i / 2) * this.size, this.size, this.size);
       this.clip.value.multiplyMatrices(c.cam.projectionMatrix, c.cam.matrixWorldInverse);
       this.index.value = i;
-      beforeCascade?.(i, c.cam, c.radius);
+      // Casters can opt out of cascades where they would be too fine to matter.
+      for (const o of this.scene.children) { const w = o.userData.cascades as number[] | undefined; if (w) o.visible = !o.userData.empty && w.includes(i); }
       r.autoClear = first;
       r.setRenderTarget(this.rt);
       r.render(this.scene, c.cam);

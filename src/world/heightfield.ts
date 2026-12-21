@@ -61,6 +61,9 @@ function coveHeight(x: number, z: number, d: number): number {
   const top = 0.68 + 0.16 * noise2(z / 7, 8.1, 18);
   const up = smooth(foot, foot + wide, d);
   h += top * up;
+  // The bank's face is broken: slumps, runnels and hanging lumps of turf.
+  const face = 4 * up * (1 - up) * (1 - rp);
+  if (face > 0.02) h += face * (0.16 * noise2(x / 0.55, z / 0.55, 24) + 0.1 * noise2(x / 0.23, z / 0.23, 25) + 0.12 * (ridged2(x / 0.8, z / 0.8, 2, 26) - 0.5));
   const in_ = Math.max(d - foot - 0.8, 0);
   h += 0.018 * in_ + up * (fbm2(x / 5.5, z / 5.5, 3, 19) * 0.17 + noise2(x / 1.3, z / 1.3, 20) * 0.028);
   // The land climbs behind the cove and hides whatever is beyond.
@@ -165,6 +168,7 @@ export function maskRows(from: number, to: number): { a: Uint8Array; b: Uint8Arr
     grass *= 0.25 + 0.75 * smooth(0.7, 3.2, td + n * 0.8);
     const pioneers = 0.5 * smooth(foot - 3.2, foot - 0.6, d + n * 1.6) * smooth(0.12, 0.5, n2 * 0.6 + n);
     grass = Math.max(grass, pioneers * (1 - track));
+    for (const r of ROCKS) if (r.x > 2) grass *= smooth(-0.22, 0.12, Math.hypot(x - r.x, z - r.z) - r.r * 0.8 + n2 * 0.1);
     const sand = sat(1 - smooth(-0.1, 1.5, edge) * 0.93);
     // Bare earth where the bank has slumped.
     const scarp = smooth(-0.35, 0.1, d - foot) * smooth(1.55, 0.7, d - foot) * (1 - rp) * smooth(-2, 0, 40 - Math.abs(z));

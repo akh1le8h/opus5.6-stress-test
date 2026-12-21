@@ -8,11 +8,15 @@ import { surfaceNets, type Field, type MeshData } from './mesher';
  * Jointed relief: space is cut into irregular blocks, and each block's face sits at its own depth and tilt.
  * Returns displacement in units of the block size, with grooves along the joints.
  */
+const ORDER: number[] = [];
+for (let d = 0; d <= 3; d++) for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (Math.abs(i) + Math.abs(j) + Math.abs(k) === d) ORDER.push(i, j, k);
 function joints(x: number, y: number, z: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   let d1 = 9, d2 = 9, cx = 0, cy = 0, cz = 0, px = 0, py = 0, pz = 0;
-  for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-    const gx = ix + i, gy = iy + j, gz = iz + k;
+  for (let q = 0; q < 27; q++) {
+    const gx = ix + ORDER[q * 3], gy = iy + ORDER[q * 3 + 1], gz = iz + ORDER[q * 3 + 2];
+    // Seeds stay within 0.32 of their cell's middle, so far cells can be ruled out cheaply.
+    if (Math.max(Math.abs(x - gx - 0.5), Math.abs(y - gy - 0.5), Math.abs(z - gz - 0.5)) - 0.32 > d2) continue;
     const ox = gx + 0.18 + 0.64 * cellHash(gx, gy, gz + seed * 97), oy = gy + 0.18 + 0.64 * cellHash(gy, gz, gx + seed * 57), oz = gz + 0.18 + 0.64 * cellHash(gz, gx, gy + seed * 31);
     // Between Manhattan and Chebyshev distance: slabs and bricks instead of round cells.
     const ax = Math.abs(x - ox), ay = Math.abs(y - oy), az = Math.abs(z - oz);

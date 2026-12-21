@@ -8,8 +8,8 @@ const BASE = ['src/world/math.ts', 'src/world/layout.ts'];
 const HEIGHT = [...BASE, 'src/world/heightfield.ts'];
 const DEPS: Record<string, string[]> = {
   height: HEIGHT,
-  rocks: [...HEIGHT, 'src/world/rockgen.ts', 'src/world/mesher.ts'],
-  trees: [...BASE, 'src/world/treegen.ts'],
+  rocks: [...BASE, 'src/world/rockgen.ts', 'src/world/mesher.ts'],
+  trees: [...HEIGHT, 'src/world/treegen.ts'],
   plants: [...BASE, 'src/world/plantgen.ts'],
   arch: [...BASE, 'src/world/archgen.ts', 'src/world/rockgen.ts', 'src/world/mesher.ts'],
 };

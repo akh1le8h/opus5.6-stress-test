@@ -17,7 +17,7 @@ export const {
   pow, pow2, pow3, pow4, radians, reciprocal, reflect, refract, round, saturate, sign, sin,
   smoothstep, sqrt, step, tan, trunc, fwidth, dFdx, dFdy, transpose, determinant, inverse, equal,
   all, any, not, and, or, bitAnd, bitOr, bitXor, shiftLeft, shiftRight, floatBitsToUint, uintBitsToFloat,
-  countOneBits, property, cameraPosition, depth, pointUV,
+  countOneBits, property, varyingProperty, cameraPosition, depth, pointUV,
 } = t;
 
 export const PI = 3.141592653589793;

@@ -20,6 +20,10 @@ export interface Quality {
   cloudSteps: number;
   /** Share of shells, pebbles and weed. */
   clutter: number;
+  giSlices: number;
+  giSteps: number;
+  contactSteps: number;
+  hazeSteps: number;
 }
 
 export const FULL: Quality = {
@@ -39,6 +43,10 @@ export const FULL: Quality = {
   cloudScale: 0.5,
   cloudSteps: 72,
   clutter: 1,
+  giSlices: 2,
+  giSteps: 9,
+  contactSteps: 14,
+  hazeSteps: 28,
 };
 
 export const PREVIEW: Quality = {
@@ -58,4 +66,8 @@ export const PREVIEW: Quality = {
   cloudScale: 0.34,
   cloudSteps: 28,
   clutter: 0.45,
+  giSlices: 1,
+  giSteps: 5,
+  contactSteps: 6,
+  hazeSteps: 10,
 };

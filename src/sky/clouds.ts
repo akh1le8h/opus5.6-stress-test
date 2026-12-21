@@ -84,6 +84,9 @@ export class Clouds {
     const prof = smoothstep(0, 0.07, k).mul(smoothstep(top, top.mul(0.25), k)).toVar();
     const s = texture3D(this.shape.texture as N, vec3(xz.x, h, xz.y).div(5.6)).level(0).x;
     const base = s.mul(prof).sub(float(1).sub(smoothstep(0.34, 0.8, cov).mul(0.86))).toVar();
+    // Billows a few hundred metres across, pushed out of the main mass.
+    const mid = texture3D(this.detail.texture as N, vec3(xz.x, h.mul(1.15), xz.y).div(2.3).add(0.31)).level(0).x.toVar();
+    base.addAssign(mid.sub(0.52).mul(0.62).mul(smoothstep(-0.12, 0.08, base)).mul(smoothstep(0.0, 0.2, k)));
     if (!fine) return smoothstep(0.03, 0.3, base).mul(base.mul(0.8).add(0.3));
     const out = float(0).toVar();
     If(base.greaterThan(0), () => {
@@ -92,7 +95,7 @@ export class Clouds {
       // Wisps below, cauliflower above.
       const dd = d.mul(0.68).add(d2.mul(0.32)).toVar();
       const er = mix(dd, dd.oneMinus(), smoothstep(0.04, 0.22, k));
-      out.assign(smoothstep(0.0, 0.2, base.sub(er.mul(0.46).mul(smoothstep(0.7, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
+      out.assign(smoothstep(0.0, 0.2, base.sub(er.mul(0.4).mul(smoothstep(0.7, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
     });
     return out;
   }

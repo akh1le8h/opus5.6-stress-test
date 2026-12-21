@@ -1,6 +1,8 @@
 // Small things lying about: one mesh per kind, instanced, each piece resting on the ground at its own tilt.
 import * as THREE from 'three/webgpu';
-import { attribute, Fn, normalize, varyingProperty, vec4, type N } from '../gfx/tsl';
+import { attribute, dot, Fn, normalize, varyingProperty, vec3, vec4, type N } from '../gfx/tsl';
+import { U } from '../gfx/frame';
+import { swayAt } from '../gfx/wind';
 import { shadowMaterial, surfaceMaterial, type Surface } from '../gfx/gbuffer';
 import type { Shadows } from '../gfx/shadows';
 import { quatRotate } from './tree';
@@ -15,7 +17,7 @@ export interface PieceInput { p: N; n: N; l: N; ln: N; uv: N; ao: N; t: N; /** m
 export class Scatter {
   readonly mesh: THREE.Mesh;
   constructor(name: string, geo: THREE.BufferGeometry, items: Piece[], look: (i: PieceInput) => Surface, scene: THREE.Scene, shadows: Shadows | null,
-    opt: { side?: THREE.Side; cascades?: number[] } = {}) {
+    opt: { side?: THREE.Side; cascades?: number[]; /** how far the top of a unit-high piece swings in the wind, metres */ sway?: number } = {}) {
     const g = new THREE.InstancedBufferGeometry();
     for (const [k, v] of Object.entries(geo.attributes)) g.setAttribute(k, v);
     const n = geo.getAttribute('position').count;
@@ -33,27 +35,34 @@ export class Scatter {
     const place = (full: boolean) => {
       const p = attribute('position', 'vec3'), ia = attribute('ia', 'vec4'), iq = attribute('iq', 'vec4');
       const w = ia.xyz.add(quatRotate(iq, p.mul(ia.w))).toVar();
+      const still = w.toVar();
+      if (opt.sway) w.assign(still.add(nod(ia, p, U.time, opt.sway)));
       if (full) {
         vP.assign(w); vN.assign(quatRotate(iq, attribute('normal', 'vec3'))); vL.assign(p); vM.assign(attribute('normal', 'vec3')); vT.assign(attribute('it', 'vec3'));
         vU.assign(vec4(attribute('uv', 'vec2'), attribute('ao', 'float'), ia.w));
       }
-      return w;
+      return { w, prev: opt.sway ? still.add(nod(ia, p, U.prevTime, opt.sway)) : w };
     };
     const m = surfaceMaterial({
-      name, side: opt.side ?? THREE.FrontSide, vertex: () => { const w = place(true); return { position: w, prev: w }; },
+      name, side: opt.side ?? THREE.FrontSide, vertex: () => { const { w, prev } = place(true); return { position: w, prev }; },
       surface: () => look({ p: vP, n: normalize(vN), l: vL, ln: normalize(vM), uv: vU.xy, ao: vU.z, t: vT, size: vU.w }),
     });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
     if (shadows) {
-      const s = new THREE.Mesh(g, shadowMaterial(name, Fn(() => shadows.clip.mul(vec4(place(false), 1)))(), opt.side ?? THREE.FrontSide));
+      const s = new THREE.Mesh(g, shadowMaterial(name, Fn(() => shadows.clip.mul(vec4(place(false).w, 1)))(), opt.side ?? THREE.FrontSide));
       s.frustumCulled = false;
       s.userData.cascades = opt.cascades ?? [0, 1];
       shadows.scene.add(s);
     }
   }
 }
+
+const nod = (ia: N, p: N, t: N, reach: number): N => {
+  const s = swayAt(ia.xz, t, ia.x.mul(3.7).add(ia.z.mul(5.1)), 2.6).mul(p.y.max(0).mul(p.y.max(0)).mul(reach));
+  return vec3(s.x, dot(s, s).mul(-3), s.y);
+};
 
 const UP = new THREE.Vector3(0, 1, 0);
 

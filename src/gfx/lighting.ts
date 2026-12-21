@@ -1,7 +1,7 @@
 // The deferred resolve: turns the G-buffer into lit colour in one full-screen draw.
 import * as THREE from 'three/webgpu';
 import {
-  clamp, dot, float, Fn, If, max, min, mix, normalize, pow, reflect, saturate, select, smoothstep, step, texture, textureLoad, uv, vec2,
+  clamp, Discard, dot, float, Fn, If, max, min, mix, normalize, pow, reflect, saturate, select, smoothstep, step, texture, textureLoad, uv, vec2,
   vec3, vec4, type N,
 } from './tsl';
 import { Pass, type RT } from './pass';
@@ -39,6 +39,23 @@ export interface LightingInputs {
   local?: (wp: N, n: N, albedo: N) => N;
 }
 
+/** Sky, sun, moon, stars and clouds, for pixels nothing covers. Separate so neither pass runs out of texture slots in WebGL2. */
+export function skyPass(i: LightingInputs): Pass {
+  return new Pass('sky', Fn(() => {
+    const q = uv().toVar(), z = textureLoad(i.linZ.texture, pixel(q)).x;
+    const out = vec4(0, 0, 0, 1).toVar();
+    If(isSky(z), () => {
+      const c = background(i.atm, normalize(viewRay(q)), U.tanHalfFov.mul(2).mul(U.invRes.y)).toVar();
+      if (i.clouds) {
+        const cl = i.clouds(q).toVar();
+        c.assign(c.mul(cl.w).add(cl.xyz));
+      }
+      out.assign(vec4(c, 1));
+    });
+    return out;
+  })());
+}
+
 export function lightingPass(i: LightingInputs): Pass {
   return new Pass('lighting', Fn(() => {
     const q = uv().toVar(), p = pixel(q).toVar();
@@ -46,15 +63,8 @@ export function lightingPass(i: LightingInputs): Pass {
     const ray = viewRay(q).toVar();
     const out = vec4(0, 0, 0, 1).toVar();
 
-    If(isSky(z), () => {
-      const px = U.tanHalfFov.mul(2).mul(U.invRes.y);
-      const c = background(i.atm, normalize(ray), px).toVar();
-      if (i.clouds) {
-        const cl = i.clouds(q).toVar();
-        c.assign(c.mul(cl.w).add(cl.xyz));
-      }
-      out.assign(vec4(c, 1));
-    }).Else(() => {
+    Discard(isSky(z));
+    {
       const g = readG(i.gbuffer, p);
       const wp = U.camPos.add(ray.mul(z)).toVar();
       const n = normalize(g.normal).toVar(), V = normalize(U.camPos.sub(wp)).toVar(), L = U.lightDir;
@@ -69,7 +79,7 @@ export function lightingPass(i: LightingInputs): Pass {
       If(facing.greaterThan(0), () => {
         sh.assign(i.shadows.soft(wp, normalize(mix(n, L, leaf.mul(0.85))), rnd));
         if (i.cloudShadow) sh.mulAssign(i.cloudShadow(wp));
-        if (i.contact) If(sh.greaterThan(0.01), () => { sh.mulAssign(i.contact!(q, wp, n, z)); });
+        if (i.contact) If(sh.greaterThan(0.01), () => { sh.mulAssign(mix(i.contact!(q, wp, n, z), float(1), leaf.mul(0.4))); });
       });
       const water = i.waterLight?.(wp, n);
       const E = U.lightColor.mul(sh).toVar();
@@ -90,7 +100,8 @@ export function lightingPass(i: LightingInputs): Pass {
       // ---- sky and surroundings
       const gi = i.gi ? i.gi(q, p).toVar() : vec4(0, 0, 0, 1);
       const occ = i.skyOcclusion ? i.skyOcclusion(wp).toVar() : vec4(1, 0, 0, 0);
-      const ao = g.ao.mul(gi.w).toVar();
+      // Leaves and blades carry their own baked occlusion; the screen-space term would count it twice.
+      const ao = g.ao.mul(mix(gi.w, float(1), leaf.mul(0.62))).toVar();
       const bent = normalize(n.add(vec3(occ.y, 0, occ.z).mul(occ.x.oneMinus()).mul(1.2)));
       const skyE = i.env.diffuse(bent).mul(occ.x).toVar();
       // Horizontal surfaces see sky; walls and undersides see lit ground.
@@ -117,7 +128,7 @@ export function lightingPass(i: LightingInputs): Pass {
 
       if (i.local) col.addAssign(i.local(wp, n, albedo));
       out.assign(vec4(min(col, 3000), 1));
-    });
+    }
     return out;
   })());
 }

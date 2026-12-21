@@ -22,6 +22,7 @@ import { Surf } from '../water/surf';
 import { Water } from '../water/water';
 import { dressBeach } from './beach';
 import { buildHeight } from './build';
+import { sowFlowers } from './flowers';
 import { Grass } from './grass';
 import { Ground } from './ground';
 import { ROCKS, TREE } from './layout';
@@ -89,6 +90,7 @@ export class Cove {
     plantTree(await treeData, new THREE.Vector3(TREE.x, ground.at(TREE.x, TREE.z), TREE.z), 'oak', surfaces, pipe.opaque, pipe.shadows, 0.2);
 
     plantScrub(ground, await shrubData, surfaces, pipe.opaque, pipe.shadows, q.clutter);
+    sowFlowers(ground, pipe.opaque, pipe.shadows, q.clutter);
     dressBeach(ground, surfaces, surf, pipe.opaque, pipe.shadows, q.clutter);
 
     const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
@@ -144,6 +146,8 @@ export class Cove {
       this.prints.update(r, dt);
     });
     this.atm.update(r);
+    // Evening air is hazier than midday air.
+    pipe.haze.density.value = 0.0006 + 0.0014 * Math.exp(-((Math.max(U.sunDir.value.y, 0) / 0.2) ** 2));
     this.envWait -= dt;
     if (this.envHour !== this.hour && (this.envWait <= 0 || Math.abs(this.envHour - this.hour) > 0.5)) {
       this.env.update(r);

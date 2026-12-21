@@ -13,7 +13,7 @@ import { hash22 } from './noise';
 const toYCoCg = (c: N): N => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
 
-export interface PostOptions { bloomLevels: number }
+export interface PostOptions { bloomLevels: number; lens: boolean }
 
 export class Post {
   readonly history: PingPong;
@@ -29,6 +29,18 @@ export class Post {
   private readonly pMeter: Pass;
   private readonly pAdapt: Pass;
   private readonly pFinal: Pass;
+  private readonly focusRT = PingPong.make(1, 1, { type: THREE.FloatType, filter: 'nearest', name: 'focus' });
+  private readonly texFocus: N;
+  private readonly cocRT: RT;
+  private readonly bokehRT: RT;
+  private readonly sharpRT: RT;
+  private readonly pFocus: Pass;
+  private readonly pCoc: Pass;
+  private readonly pBokeh: Pass;
+  private readonly pLens: Pass;
+  /** Aperture (f-number) and manual focus distance; 0 focuses on whatever is in the middle. */
+  readonly fstop = uniform(4) as N;
+  readonly focus = uniform(0) as N;
   private readonly bloomPasses: { down: Pass; up: Pass | null }[] = [];
 
   /** Frames since the history was invalidated. */
@@ -42,7 +54,10 @@ export class Post {
   readonly sharpen = uniform(0.35) as N;
   readonly outRes = uniform(new THREE.Vector2(1, 1)) as N;
 
+  lens = true;
+
   constructor(w: number, h: number, input: RT, linZ: RT, gbuffer: RT, opt: PostOptions) {
+    this.lens = opt.lens;
     this.history = PingPong.make(w, h, { name: 'taa' });
     this.texHist = texture(this.history.read.texture);
     this.texResolved = texture(this.history.write.texture);
@@ -111,6 +126,58 @@ export class Post {
       const alpha = select(off, float(1), clamp(base.add(speed.mul(0.004)), 0, 1));
       const y = fromYCoCg(mix(clipped, cur, alpha)).max(0).toVar();
       return vec4(y.div(max(float(1).sub(luminance(y)), 0.004)).div(E).min(60000), 1);
+    })());
+
+    // ------------------------------------------------------------------ lens blur
+    this.texFocus = texture(this.focusRT.read.texture);
+    const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
+    this.cocRT = makeRT(hw, hh, { name: 'dof.coc' });
+    this.bokehRT = makeRT(hw, hh, { name: 'dof.bokeh' });
+    this.sharpRT = makeRT(w, h, { name: 'dof.out' });
+    this.pFocus = new Pass('focus', Fn(() => {
+      // Nearest of a small cluster in the middle, eased like a hand on the focus ring.
+      const s = float(0).toVar(), n = float(0).toVar();
+      for (const [x, y] of [[0.5, 0.54], [0.47, 0.56], [0.53, 0.56], [0.5, 0.6], [0.5, 0.5]]) {
+        const z = textureLoad(linZ.texture, ivec2(vec2(x, y).mul(U.res))).x.min(400);
+        s.addAssign(float(1).div(z)); n.addAssign(1);
+      }
+      const target = select(this.focus.greaterThan(0), this.focus, n.div(s));
+      const prev = textureLoad(this.texFocus, ivec2(0, 0)).x;
+      return vec4(select(this.age.lessThan(2), target, mix(prev, target, this.adaptRate.mul(1.6).min(1))), 0, 0, 1);
+    })());
+    /** Signed circle of confusion in half-resolution pixels: negative in front of the focus plane. */
+    const coc = (z: N): N => {
+      const zf = textureLoad(this.texFocus, ivec2(0, 0)).x.max(0.25);
+      const f = float(0.012).div(U.tanHalfFov);
+      const c = f.mul(f).div(this.fstop.mul(zf.sub(f).max(0.05))).mul(z.sub(zf)).div(z.max(0.05)).div(0.024).mul(U.res.y).mul(0.5);
+      const lim = U.res.y.mul(0.011);
+      return clamp(c, lim.negate(), lim);
+    };
+    this.pCoc = new Pass('dof.coc', Fn(() => {
+      const q = uv().toVar(), t = U.invRes.mul(0.5);
+      const c = this.texResolved.sample(q.add(t)).level(0).xyz.add(this.texResolved.sample(q.sub(t)).level(0).xyz).mul(0.5);
+      const z = textureLoad(linZ.texture, ivec2(q.mul(U.res))).x;
+      return vec4(c, coc(z));
+    })());
+    const cocTex = texture(this.cocRT.texture), bokehTex = texture(this.bokehRT.texture);
+    this.pBokeh = new Pass('dof.bokeh', Fn(() => {
+      const q = uv().toVar(), px = U.invRes.mul(2), c = cocTex.sample(q).level(0).toVar();
+      const R = U.res.y.mul(0.011).toVar(), sum = c.xyz.toVar(), ws = float(1).toVar(), near = float(0).toVar();
+      Loop({ start: int(1), end: int(49), type: 'int', condition: '<', name: 'bk' }, ({ bk }: N) => {
+        const rad = sqrt(float(bk).div(48)).mul(R).toVar(), an = float(bk).mul(2.399963);
+        const s = cocTex.sample(q.add(vec2(an.cos(), an.sin()).mul(rad).mul(px))).level(0).toVar();
+        // A sample contributes if its own disc reaches this pixel; sharp ground must not leak over blur in front of it.
+        const own = select(s.w.greaterThan(c.w.add(0.5)), min(abs(s.w), abs(c.w).max(0.0)), abs(s.w));
+        const w = smoothstep(rad.sub(1.0), rad.add(0.5), own).div(own.mul(own).mul(0.06).add(1)).toVar();
+        sum.addAssign(s.xyz.mul(w)); ws.addAssign(w);
+        near.addAssign(select(s.w.lessThan(-0.7), smoothstep(rad.sub(1), rad.add(0.5), s.w.negate()), float(0)));
+      });
+      return vec4(sum.div(ws), saturate(near.div(16)));
+    })());
+    this.pLens = new Pass('dof', Fn(() => {
+      const q = uv().toVar(), s = this.texResolved.sample(q).level(0).xyz, b = bokehTex.sample(q).level(0).toVar();
+      const k = max(smoothstep(0.45, 1.6, abs(coc(textureLoad(linZ.texture, ivec2(q.mul(U.res))).x))), b.w);
+      return vec4(mix(s, b.xyz, k), 1);
     })());
 
     // ------------------------------------------------------------------ metering
@@ -223,6 +290,9 @@ export class Post {
 
   setSize(w: number, h: number) {
     this.history.setSize(w, h);
+    this.sharpRT.setSize(w, h);
+    this.cocRT.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    this.bokehRT.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
     this.down.forEach((d, i) => d.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
     this.up.forEach((d, i) => d.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
     this.reset();
@@ -249,6 +319,16 @@ export class Post {
     this.pAdapt.render(r, this.exposure.write);
     this.exposure.swap();
     this.texExp.value = this.exposure.read.texture;
+    if (this.lens) {
+      this.texFocus.value = this.focusRT.read.texture;
+      this.pFocus.render(r, this.focusRT.write);
+      this.focusRT.swap();
+      this.texFocus.value = this.focusRT.read.texture;
+      this.pCoc.render(r, this.cocRT);
+      this.pBokeh.render(r, this.bokehRT);
+      this.pLens.render(r, this.sharpRT);
+      this.texResolved.value = this.sharpRT.texture;
+    }
     this.bloomPasses.forEach((b, i) => b.down.render(r, this.down[i]));
     for (let i = this.bloomPasses.length - 2; i >= 0; i--) this.bloomPasses[i].up!.render(r, this.up[i]);
     this.pFinal.render(r, target);

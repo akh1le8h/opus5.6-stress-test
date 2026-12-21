@@ -6,9 +6,11 @@ import { makeGBuffer } from './gbuffer';
 import { U } from './frame';
 import { SKY_Z } from './screen';
 import { Shadows } from './shadows';
-import { lightingPass, type LightingInputs } from './lighting';
+import { lightingPass, skyPass, type LightingInputs } from './lighting';
 import { Post } from './post';
 import { Profiler } from './profiler';
+import { contactShadow, ScreenGI } from './gi';
+import { Haze } from './fog';
 import type { Quality } from '../app/quality';
 import type { Atmosphere } from '../sky/atmosphere';
 import type { Clouds } from '../sky/clouds';
@@ -34,8 +36,11 @@ export class Pipeline {
   readonly previous: N = texture(new THREE.Texture());
   water: THREE.Scene | null = null;
   clouds: Clouds | null = null;
+  gi!: ScreenGI;
+  haze!: Haze;
   post!: Post;
   private pLinZ!: Pass;
+  private pSky!: Pass;
   private pLight!: Pass;
   private pBlit!: Pass;
   private readonly reversed = uniform(1) as N;
@@ -79,9 +84,17 @@ export class Pipeline {
       const n = textureLoad(g[1], p), a = textureLoad(g[0], p);
       this.debug = new Pass('debug', vec4(({ normal: n.xyz.mul(0.5).add(0.5), albedo: a.xyz, rough: vec4(n.w).xyz, ao: vec4(a.w).xyz } as Record<string, N>)[dbg], 1));
     }
-    this.pLight = lightingPass({ gbuffer: this.gbuffer, linZ: this.linZ, shadows: this.shadows, atm, env, ...extra });
+    const Q = this.quality;
+    this.gi = new ScreenGI(this.linZ, this.gbuffer, this.previous, { slices: Q.giSlices, steps: Q.giSteps });
+    this.haze = new Haze(this.shadows, atm, this.linZ2, Q.hazeSteps);
+    const inputs: LightingInputs = {
+      gbuffer: this.gbuffer, linZ: this.linZ, shadows: this.shadows, atm, env,
+      gi: (_q, p) => this.gi.at(p), contact: contactShadow(this.linZ, Q.contactSteps), ...extra,
+    };
+    this.pSky = skyPass(inputs);
+    this.pLight = lightingPass(inputs);
     this.pBlit = new Pass('blit', Fn(() => textureLoad(this.lit.texture, ivec2(uv().mul(U.res))))());
-    this.post = new Post(this.width, this.height, this.hdr, this.linZ2, this.gbuffer, { bloomLevels: 7 });
+    this.post = new Post(this.width, this.height, this.hdr, this.linZ2, this.gbuffer, { bloomLevels: 7, lens: this.quality.name === 'full' });
   }
 
   setSize(w: number, h: number) {
@@ -92,6 +105,8 @@ export class Pipeline {
     this.lit.setSize(w, h);
     this.hdr.setSize(w, h);
     this.linZ2.setSize(w, h);
+    this.gi?.setSize(w, h);
+    this.haze?.setSize(w, h);
     this.clouds?.setSize(Math.ceil(w * this.quality.cloudScale), Math.ceil(h * this.quality.cloudScale));
     this.post?.setSize(w, h);
     U.res.value.set(w, h);
@@ -154,7 +169,11 @@ export class Pipeline {
     });
     if (this.clouds) P.section('clouds', () => this.clouds!.update(r, dt, this.post.age.value < 1));
     this.previous.value = this.post.history.read.texture;
-    P.section('lighting', () => this.pLight.render(r, this.lit));
+    P.section('gi', () => this.gi.render(r));
+    P.section('lighting', () => {
+      this.pSky.render(r, this.lit);
+      this.pLight.render(r, this.lit);
+    });
     P.section('water', () => {
       this.pBlit.render(r, this.hdr);
       if (this.water) {
@@ -163,6 +182,7 @@ export class Pipeline {
       }
       this.pLinZ.render(r, this.linZ2);
     });
+    P.section('haze', () => this.haze.render(r, this.hdr));
     P.section('post', () => {
       this.post.resolve(r);
       this.post.output(r, target, dt);

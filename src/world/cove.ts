@@ -18,9 +18,10 @@ import { setHour } from '../sky/celestial';
 import { Caustics, EXTINCT } from '../water/caustics';
 import { bakeFoam } from '../water/foam';
 import { WindSea } from '../water/fft';
-import { Surf } from '../water/surf';
+import { Surf, swellAt } from '../water/surf';
 import { Water } from '../water/water';
 import { dressBeach } from './beach';
+import { Soundscape } from '../audio/scape';
 import { Couple } from '../life/couple';
 import { Life } from '../life/life';
 import { buildHeight } from './build';
@@ -53,8 +54,11 @@ export class Cove {
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life, readonly couple: Couple,
-  ) {}
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life, readonly couple: Couple, readonly sound: Soundscape,
+  ) {
+    couple.onSound = (s, at, g) => sound.act(s, at, g);
+    life.gulls.onCry = (at) => sound.gull(at);
+  }
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
     const pool = new Pool();
@@ -66,6 +70,7 @@ export class Cove {
     const treeData = cached('trees', 'old', () => pool.run('oldTree', undefined));
     const catData = cached('cat', 'v1', () => pool.run('cat', undefined));
     const folkData = cached('people', 'v1', () => Promise.all([pool.run('person', 'him'), pool.run('person', 'her')]));
+    const soundData = cached('sounds', 'v1', () => pool.run('sounds', undefined));
     const shrubData = cached('trees', 'shrubs', () => Promise.all([1, 2, 3].map((seed) => pool.run('shrub', { seed }))));
 
     await progress('Grinding stone, weaving grass', 0.15);
@@ -148,8 +153,11 @@ export class Cove {
       if (prints.pending) prints.update(r, 0.1);
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
+    const sound = new Soundscape(soundData);
+    await soundData;
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life, couple);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life, couple, sound);
+
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
@@ -163,6 +171,8 @@ export class Cove {
     this.home.laundry.update(dt);
     this.life.update(dt, U.time.value, this.player);
     this.couple.update(dt, U.time.value, this.hour, this.player);
+    const { home } = this, cam = pipe.camera;
+    this.sound.update(dt, { camera: cam, night: U.night.value as number, gust: home.laundry.gust, swell: (x, z, lag) => swellAt(x, z, this.surf.now - lag), lamp: home.lamp.power, fire: home.fire.power, cooking: Math.max(0, (home.fire.power - 0.3) / 0.65), grass: this.ground.mask('B', 0, cam.position.x, cam.position.z), washing: home.laundry.hung.filter(Boolean).length });
     pipe.prof.section('sea', () => {
       this.surf.update(r, dt);
       this.sea.update(r);

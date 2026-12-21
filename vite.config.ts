@@ -11,6 +11,7 @@ const DEPS: Record<string, string[]> = {
   rocks: [...BASE, 'src/world/rockgen.ts', 'src/world/mesher.ts'],
   trees: [...HEIGHT, 'src/world/treegen.ts'],
   people: ['src/world/math.ts', 'src/world/mesher.ts', 'src/life/peoplegen.ts'],
+  sounds: ['src/world/math.ts', 'src/audio/render.ts'],
   cat: ['src/world/math.ts', 'src/world/mesher.ts', 'src/life/catgen.ts'],
 };
 

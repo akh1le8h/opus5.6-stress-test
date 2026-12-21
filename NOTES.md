@@ -24,7 +24,7 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 2. [x] Hut, porch, laundry, smoke, jetty, boat
 3. [x] Wildlife
 4. [x] The couple
-5. [ ] Sound
+5. [x] Sound
 6. [ ] Final polish of the seven shots, README, production build
 
 ## Things to know
@@ -43,4 +43,6 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
   the hour of more than 0.06 puts everyone in place at once; smaller steps let them walk there.
 - `tools/shots.mjs ... --seq=16,30 --p=flow:0.0067` makes a contact sheet while time runs (hours per second).
 - Jetty frames differ: the kit's `z` points north, `fromJetty(a, b)` counts `b` to the south.
+- Sound: `audio/render.ts` computes every sample (worker, cached), `audio/scape.ts` places and mixes them live.
+  `node tools/listen.mjs` prints loudness and octave balance at six places.
 - Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.

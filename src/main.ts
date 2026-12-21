@@ -21,6 +21,8 @@ interface Bench {
   frames(n: number): Promise<void>;
   /** Generated fragment and vertex code of a G-buffer material, for debugging. */
   shader(material: string): Promise<{ fragmentShader: string | null; vertexShader: string | null }>;
+  /** Starts sound and reports loudness, sampled over a second. */
+  sound(): Promise<unknown>;
   stats(): { calls: number; triangles: number; gpu: Record<string, number> };
 }
 declare global { interface Window { __drift?: Bench; __driftError?: string } }
@@ -91,6 +93,7 @@ async function boot() {
       renderer.setRenderTarget(pipe.gbuffer);
       return renderer.debug.getShaderAsync(pipe.opaque, pipe.camera, o);
     },
+    sound: async () => { await cove.sound.start(); const b: number[][] = []; const l: { rms: number; peak: number; voices: number; state: string }[] = []; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 90)); l.push(cove.sound.level()); b.push(cove.sound.bands()); } const m = (f: (q: (typeof l)[0]) => number) => l.reduce((a, q) => a + f(q), 0) / l.length; return { state: l[39].state, rms: +m((q) => q.rms).toFixed(4), min: +Math.min(...l.map((q) => q.rms)).toFixed(4), max: +Math.max(...l.map((q) => q.rms)).toFixed(4), peak: +Math.max(...l.map((q) => q.peak)).toFixed(3), voices: Math.max(...l.map((q) => q.voices)), octavesFrom63Hz: b[0]?.map((_, i) => Math.round(b.reduce((s, q) => s + q[i], 0) / b.length)).join(' ') }; },
     stats: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, gpu: { ...pipe.prof.ms } }),
   };
 }

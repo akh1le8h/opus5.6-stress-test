@@ -105,6 +105,9 @@ export class Laundry {
     return this.A.clone().addScaledVector(this.dir, d).add(new THREE.Vector3(0, -0.13 * 4 * s * (1 - s), 0));
   }
 
+  /** Strength of the last gust, 0..1.4. */
+  gust = 0;
+
   /** Distance of piece `i` along the line. */
   where(i: number) { return ITEMS[i].at; }
 
@@ -119,6 +122,7 @@ export class Laundry {
       // Gusts arrive one piece after another.
       const tt = this.t - it.at * 0.13, gust = S * (0.55 + 0.9 * Math.max(0, Math.sin(tt * 0.61) * Math.sin(tt * 0.23 + 1.3)) + 0.35 * Math.sin(tt * 1.9) * Math.sin(tt * 0.83));
       const heavy = it.kind === 2 ? 0.5 : 1;
+      if (k === 0) this.gust = Math.max(0, gust / Math.max(S, 1e-3)) * 0.85;
       for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
         const v = at(i, j), pinned = j === 0;
         if (pinned) { const q = this.on(it.at + (i / NX - 0.5) * it.w); p[v] = q.x; p[v + 1] = q.y - 0.02 * Math.abs(Math.sin((i / NX) * Math.PI * (it.w > 0.7 ? 2 : 1))); p[v + 2] = q.z; continue; }

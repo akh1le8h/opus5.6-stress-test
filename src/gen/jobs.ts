@@ -1,6 +1,7 @@
 // Everything the generator workers can do.
 import { farRows, maskRows, shapeRows } from '../world/heightfield';
 import { buildRock } from '../world/rockgen';
+import { renderSounds } from '../audio/render';
 import { buildCat } from '../life/catgen';
 import { buildPerson, type Who } from '../life/peoplegen';
 import { buildOldTree, buildShrub } from '../world/treegen';
@@ -14,6 +15,7 @@ export const jobs = {
   oldTree: () => buildOldTree(),
   shrub: buildShrub,
   cat: () => buildCat(),
+  sounds: () => renderSounds(),
   person: (who: Who) => buildPerson(who),
 };
 export type Jobs = typeof jobs;

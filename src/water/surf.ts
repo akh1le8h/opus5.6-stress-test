@@ -24,6 +24,13 @@ const SWELL: [number, number, number, number][] = [
   [6.4, 0.046, -0.1, 0.4], [5.1, 0.036, 0.07, 2.1], [4.0, 0.028, -0.2, 4.4], [3.1, 0.021, 0.16, 1.2], [2.35, 0.013, -0.02, 5.3], [8.7, 0.022, 0.02, 3.0],
 ];
 
+/** Height of the undisturbed swell on the CPU, for sound. */
+export function swellAt(x: number, z: number, t: number): number {
+  let s = 0;
+  for (const [T, a, dir, ph] of SWELL) { const w = (2 * Math.PI) / T, c = Math.sqrt(G * 2.35); s += a * Math.cos(x * (w / c) * Math.cos(dir) + z * (w / c) * Math.sin(dir) - t * w + ph); }
+  return s;
+}
+
 export class Surf {
   readonly cell: number;
   private readonly rt: RT[];
@@ -68,6 +75,9 @@ export class Surf {
     this.pFoam = new Pass('surf.foam', this.foamStep());
     this.pView = new Pass('surf.view', this.viewStep());
   }
+
+  /** Seconds of sea that have passed. */
+  get now() { return this.clock.value as number; }
 
   private px(): N { return ivec2(uv().mul(this.n)); }
 

@@ -35,6 +35,8 @@ export class Pipeline {
   /** Last frame's finished image, for reflections. */
   readonly previous: N = texture(new THREE.Texture());
   water: THREE.Scene | null = null;
+  /** Work that needs this frame's shadow maps. */
+  afterShadows: (() => void) | null = null;
   clouds: Clouds | null = null;
   gi!: ScreenGI;
   haze!: Haze;
@@ -67,7 +69,7 @@ export class Pipeline {
   }
 
   /** Builds the passes once the world has supplied its shading inputs. */
-  build(atm: Atmosphere, env: EnvMap, extra: Partial<LightingInputs>) {
+  build(atm: Atmosphere, env: EnvMap, extra: Partial<LightingInputs>, air?: (p: N) => { density: N; ambient: N; indoor: N }) {
     const D = this.gbuffer.depthTexture!;
     this.pLinZ = new Pass('linZ', Fn(() => {
       const d = textureLoad(D, ivec2(uv().mul(U.res))).x.toVar();
@@ -86,7 +88,7 @@ export class Pipeline {
     }
     const Q = this.quality;
     this.gi = new ScreenGI(this.linZ, this.gbuffer, this.previous, { slices: Q.giSlices, steps: Q.giSteps });
-    this.haze = new Haze(this.shadows, atm, this.linZ2, Q.hazeSteps);
+    this.haze = new Haze(this.shadows, atm, this.linZ2, Q.hazeSteps, air);
     const inputs: LightingInputs = {
       gbuffer: this.gbuffer, linZ: this.linZ, shadows: this.shadows, atm, env,
       gi: (_q, p) => this.gi.at(p), contact: contactShadow(this.linZ, Q.contactSteps), ...extra,
@@ -160,6 +162,7 @@ export class Pipeline {
     this.shadows.update(this.camera);
     const P = this.prof;
     P.section('shadows', () => this.shadows.render(r, () => true));
+    if (this.afterShadows) P.section('probes', this.afterShadows);
     P.section('gbuffer', () => {
       r.autoClear = true;
       r.setRenderTarget(this.gbuffer);

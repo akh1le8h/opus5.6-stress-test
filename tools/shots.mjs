@@ -30,6 +30,7 @@ try {
       await window.__drift.frames(n);
       return { ms: (performance.now() - t) / n, ...window.__drift.stats() };
     }, [s, Number(flags.frames ?? 40), flags.hour ?? '']);
+    if (errors.some((e) => e.startsWith('[error]') || e.startsWith('[pageerror]')) && !flags.force) throw new Error('stopped: errors in the console');
     await page.screenshot({ path: `${out}/${s.split(':')[0]}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
     console.log(`${s.padEnd(16)} ${(1000 / r.ms).toFixed(1)} fps  ${r.ms.toFixed(1)} ms  ${r.calls} calls  ${(r.triangles / 1e6).toFixed(2)} Mtri  gpu ${Object.entries(r.gpu).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')}`);
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: w, height: h });

@@ -42,7 +42,7 @@ export async function openPage(url, { width = 1280, height = 720, dpr = 1, mobil
     if (t === 'error' || t === 'warning') errors.push(`[${t}] ${text}`);
     const n = (seen.get(text) ?? 0) + 1;
     seen.set(text, n);
-    if (!quiet && t !== 'debug' && n === 1 && seen.size < 12) console.log(`  ${t}: ${text.slice(0, 900)}`);
+    if (!quiet && t !== 'debug' && n === 1 && seen.size < 6) console.log(`  ${t}: ${text.slice(0, 700)}`);
   });
   page.on('pageerror', (e) => { errors.push(`[pageerror] ${e.message}`); console.log('  PAGEERROR', e.stack?.slice(0, 1500)); });
   page.on('crash', () => { errors.push('[crash]'); console.log('  PAGE CRASHED'); });

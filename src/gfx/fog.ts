@@ -18,9 +18,9 @@ export class Haze {
   /** Extinction per metre at sea level. */
   readonly density = uniform(0.0012) as N;
   private readonly half = uniform(vec2Js(1, 1)) as N;
-  /** Extra smoke-filled or dusty air, e.g. inside the hut: (position) -> density. */
 
-  constructor(shadows: Shadows, atm: Atmosphere, linZ2: RT, steps: number, extra?: (p: N) => { density: N; glow: N }) {
+  /** `extra` adds local air: dust in the hut, with the light already glowing in it. */
+  constructor(shadows: Shadows, atm: Atmosphere, linZ2: RT, steps: number, extra?: (p: N) => { density: N; ambient: N; indoor: N }) {
     const NEAR = 42;
     this.march = new Pass('haze', Fn(() => {
       const q = uv().toVar(), ray = viewRay(q).toVar(), rl = length(ray).toVar(), d = ray.div(rl).toVar();
@@ -38,8 +38,9 @@ export class Haze {
         const p = U.camPos.add(d.mul(t)).toVar();
         const puff = noiseLod(p.xz.div(19).sub(U.windDir.mul(U.time.mul(0.02))).add(p.y.div(23)), float(1)).x;
         const den = this.density.mul(exp(max(p.y, 0).div(-9))).mul(puff.mul(1.3).add(0.35)).toVar();
-        const light = U.lightColor.mul(shadows.hard(p, rnd)).mul(ph).add(sky.mul(0.8)).toVar();
-        if (extra) { const e = extra(p); light.assign(light.mul(den.add(e.density)).add(e.glow).div(max(den.add(e.density), 1e-6))); den.addAssign(e.density); }
+        const amb = sky.mul(0.8).toVar();
+        if (extra) { const e = extra(p); amb.assign(mix(amb, e.ambient, e.indoor)); den.assign(mix(den, e.density, e.indoor)); }
+        const light = U.lightColor.mul(shadows.hard(p, rnd)).mul(ph).add(amb).toVar();
         const a = exp(den.mul(dt).negate()).toVar();
         S.addAssign(light.mul(T).mul(a.oneMinus()));
         T.mulAssign(a);

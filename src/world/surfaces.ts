@@ -22,13 +22,13 @@ export class Surfaces {
    * Two differently offset copies of the tile, swapped along a slow noise. The seam follows the
    * material's own brightness, so stones and leaves are not cut in half.
    */
-  sample(layer: LayerName, p: N, grad: { dx: N; dy: N } | { lod: N }, scale = 1): Sampled {
+  sample(layer: LayerName, p: N, grad: { dx: N; dy: N } | { lod: N }, scale: number | N = 1): Sampled {
     const id = int(this.mats.layer(layer));
-    const q = p.div(TILE[layer].size * scale).toVar();
+    const s = typeof scale === 'number' ? TILE[layer].size * scale : scale.mul(TILE[layer].size);
+    const q = p.div(s).toVar();
     const k = noiseLod(q.mul(0.171), float(0)).x.sub(0.2).mul(1.65).mul(7).toVar();
     const i = floor(k), f = fract(k);
     const oa = sin(vec2(3.1, 7.7).mul(i)).mul(3.7), ob = sin(vec2(3.1, 7.7).mul(i.add(1))).mul(3.7);
-    const s = TILE[layer].size * scale;
     const fetch = (t: N, o: N): N => {
       const n = texture(t, q.add(o)).depth(id);
       return 'lod' in grad ? n.level(grad.lod) : n.grad(grad.dx.div(s), grad.dy.div(s));

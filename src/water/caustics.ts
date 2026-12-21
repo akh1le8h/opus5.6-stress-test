@@ -20,13 +20,13 @@ export const EXTINCT = [0.38, 0.088, 0.068] as const;
 export const BODY = [0.006, 0.025, 0.031] as const;
 
 export class Caustics {
-  private readonly rt: RT[];
+  private readonly rt: RT;
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly depth = uniform(DEPTHS[0]) as N;
 
   constructor(sea: WindSea, grid: number) {
-    this.rt = DEPTHS.map((_, i) => makeRT(RES, RES, { mips: true, wrap: 'repeat', anisotropy: 4, name: `caustics.${i}` }));
+    this.rt = makeRT(RES, RES, { layers: DEPTHS.length, mips: true, wrap: 'repeat', anisotropy: 4, name: 'caustics' });
     const g = new THREE.InstancedBufferGeometry();
     const v = new Float32Array((grid + 1) ** 2 * 3), idx = new Uint32Array(grid * grid * 6);
     // The grid overhangs the tile so rays from outside can land in it.
@@ -67,9 +67,9 @@ export class Caustics {
   update(r: Renderer) {
     r.setClearColor(0x000000, 0);
     r.autoClear = true;
-    this.rt.forEach((t, i) => {
-      this.depth.value = DEPTHS[i];
-      r.setRenderTarget(t);
+    DEPTHS.forEach((d, i) => {
+      this.depth.value = d;
+      r.setRenderTarget(this.rt, i);
       r.render(this.scene, this.cam);
     });
     r.autoClear = false;
@@ -82,7 +82,7 @@ export class Caustics {
       const s = p.xz.sub(r0.xz.div(max(abs(r0.y), 0.2)).mul(depth)).toVar();
       const lod = smoothstep(1.2, 4, depth).mul(4);
       const get = (i: number) => {
-        const a = texture(this.rt[i].texture, s.div(L)).level(lod).xyz, b = texture(this.rt[i].texture, s.mul(0.717).yx.div(L).add(0.37)).level(lod).xyz;
+        const a = texture(this.rt.texture, s.div(L)).depth(int(i)).level(lod).xyz, b = texture(this.rt.texture, s.mul(0.717).yx.div(L).add(0.37)).depth(int(i)).level(lod).xyz;
         return a.mul(0.62).add(b.mul(0.38));
       };
       const c = vec3(1).toVar();
@@ -92,4 +92,3 @@ export class Caustics {
     })();
   }
 }
-void int;

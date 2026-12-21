@@ -22,6 +22,7 @@ import { Surf } from '../water/surf';
 import { Water } from '../water/water';
 import { dressBeach } from './beach';
 import { buildHeight } from './build';
+import { Homestead } from '../build/homestead';
 import { sowFlowers } from './flowers';
 import { Grass } from './grass';
 import { Ground } from './ground';
@@ -45,7 +46,7 @@ export class Cove {
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead,
   ) {}
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
@@ -93,6 +94,10 @@ export class Cove {
     sowFlowers(ground, pipe.opaque, pipe.shadows, q.clutter);
     dressBeach(ground, surfaces, surf, pipe.opaque, pipe.shadows, q.clutter);
 
+    await progress('Raising the hut', 0.62);
+    const home = new Homestead(surfaces, ground, env, pipe.opaque, pipe.shadows, q);
+    pipe.afterShadows = () => home.update(r, U.time.value);
+
     const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
       { grid: q.terrainGrid, levels: 12, cell: q.name === 'full' ? 0.05 : 0.1, ssr: q.ssrSteps });
     pipe.water = water.scene;
@@ -109,6 +114,8 @@ export class Cove {
         const direct = exp(ext.mul(deep.div(cosr)).negate()).mul(enter).mul(caustics.at(wp, deep));
         return { direct: mix(vec3(1), direct, under), sky: mix(vec3(1), exp(ext.mul(deep.mul(1.25)).negate()).mul(0.93), under) };
       },
+      probes: { at: (p, n, v) => home.probes.at(p, n, v), inside: (p) => home.lamps.vox.inside(p, 1.2) },
+      local: (f) => home.lamps.shade(f.p, f.n, f.V, f.albedo, f.rough, f.f0, f.trans, q.lampSteps),
       reflections: (_q, wp, R, rough) => {
         const out = vec4(0).toVar();
         If(rough.lessThan(0.4), () => {
@@ -120,7 +127,7 @@ export class Cove {
         });
         return out;
       },
-    });
+    }, home.air);
 
     // Let the sea settle into its rhythm before anyone looks.
     for (let i = 0; i < 260; i++) {
@@ -129,7 +136,7 @@ export class Cove {
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home);
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
@@ -145,10 +152,14 @@ export class Cove {
       this.caustics.update(r);
       this.prints.update(r, dt);
     });
+    // Placeholder until the household has its routine: fire and lamps from dusk.
+    const dusk = THREE.MathUtils.smoothstep(-U.sunDir.value.y, -0.02, 0.08);
+    this.home.lamp.power = dusk * 0.5; this.home.lantern.power = dusk * 0.28; this.home.fire.power = dusk * 0.2;
     this.atm.update(r);
     // Evening air is hazier than midday air.
     pipe.haze.density.value = 0.0006 + 0.0014 * Math.exp(-((Math.max(U.sunDir.value.y, 0) / 0.2) ** 2));
     this.envWait -= dt;
+    if (Math.abs(this.envHour - this.hour) > 0.4) this.home.probes.reset();
     if (this.envHour !== this.hour && (this.envWait <= 0 || Math.abs(this.envHour - this.hour) > 0.5)) {
       this.env.update(r);
       this.envHour = this.hour;

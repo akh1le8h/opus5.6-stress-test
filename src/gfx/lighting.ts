@@ -36,7 +36,9 @@ export interface LightingInputs {
   /** Screen-space reflections for glossy ground: (radiance, weight). */
   reflections?: (q: N, wp: N, r: N, rough: N) => N;
   /** Extra local lights. */
-  local?: (wp: N, n: N, albedo: N) => N;
+  local?: (s: { p: N; n: N; V: N; albedo: N; rough: N; f0: N; trans: N }) => N;
+  /** Traced light in and around the hut: mean incoming light for a normal, and how far to trust it (0..1). */
+  probes?: { at: (p: N, n: N, v: N) => N; inside: (p: N) => N };
 }
 
 /** Sky, sun, moon, stars and clouds, for pixels nothing covers. Separate so neither pass runs out of texture slots in WebGL2. */
@@ -110,15 +112,25 @@ export function lightingPass(i: LightingInputs): Pass {
       const amb = skyE.mul(mix(up, float(1), 0.35)).add(bounce).toVar();
       const back = i.env.diffuse(n.negate()).mul(occ.x);
       if (water) { amb.mulAssign(water.sky); }
+      const hut = i.probes ? i.probes.inside(wp).toVar() : float(0), dim = float(1).toVar(), backL = back.toVar();
+      if (i.probes) {
+        If(hut.greaterThan(0), () => {
+          const e = i.probes!.at(wp, n, V).toVar();
+          amb.assign(mix(amb, e, hut));
+          backL.assign(mix(back, i.probes!.at(wp, n.negate(), V), hut.mul(leaf)));
+          // Reflections of a sky that is mostly hidden by walls.
+          dim.assign(mix(float(1), saturate(luminance(i.probes!.at(wp, reflect(V.negate(), n), V)).div(max(luminance(i.env.diffuse(reflect(V.negate(), n))), 1e-5)).mul(1.15)), hut));
+        });
+      }
       col.addAssign(albedo.mul(amb).mul(multiBounceAO(ao, albedo)));
-      col.addAssign(through.mul(trans).mul(back).mul(ao).mul(0.55));
-      col.addAssign(albedo.mul(gi.xyz));
+      col.addAssign(through.mul(trans).mul(backL).mul(ao).mul(0.55));
+      col.addAssign(albedo.mul(gi.xyz).mul(mix(float(1), float(0.4), hut)));
 
       // ---- reflections
       const R = reflect(V.negate(), n).toVar();
       const ab = envBrdf(rough, nv);
       const so = specOcclusion(nv, ao.mul(mix(float(1), occ.x, 0.7)), rough).mul(smoothstep(-0.35, 0.15, R.y).mul(0.75).add(0.25));
-      const refl = i.env.specular(R, rough).mul(so).toVar();
+      const refl = i.env.specular(R, rough).mul(so).mul(dim).toVar();
       if (i.reflections) {
         const s = i.reflections(q, wp, R, rough).toVar();
         refl.assign(mix(refl, s.xyz, s.w));
@@ -126,10 +138,10 @@ export function lightingPass(i: LightingInputs): Pass {
       if (water) refl.mulAssign(water.sky.x.mul(0.2));
       col.addAssign(refl.mul(F0.mul(ab.x).add(ab.y)).mul(mix(float(1), float(0.45), leaf)));
 
-      if (i.local) col.addAssign(i.local(wp, n, albedo));
+      if (i.local) col.addAssign(i.local({ p: wp, n, V, albedo, rough, f0: g.f0, trans }));
       out.assign(vec4(min(col, 3000), 1));
     }
     return out;
   })());
 }
-void THREE; void texture; void select; void luminance; void vec2;
+void THREE; void texture; void select; void vec2;

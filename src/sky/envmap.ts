@@ -6,6 +6,7 @@ import {
 } from '../gfx/tsl';
 import { makeRT, Pass, type Renderer } from '../gfx/pass';
 import { U } from '../gfx/frame';
+import { octDecode, octEncode } from '../gfx/octa';
 import type { Atmosphere } from './atmosphere';
 
 const PI = Math.PI;
@@ -16,20 +17,6 @@ const equiDir = (q: N): N => {
   return vec3(cos(el).mul(cos(az)), sin(el), cos(el).mul(sin(az)));
 };
 const equiUv = (d: N): N => vec2(atan(d.z, d.x).div(2 * PI).add(0.5), asin(clamp(d.y, -1, 1)).div(PI).add(0.5));
-
-const octEncode = (n: N): N => {
-  const s = n.x.abs().add(n.y.abs()).add(n.z.abs());
-  const p = n.xz.div(s);
-  const f = float(1).sub(p.yx.abs()).mul(p.sign().add(p.sign().abs().oneMinus()));
-  return n.y.lessThan(0).select(f, p).mul(0.5).add(0.5);
-};
-const octDecode = (q: N): N => {
-  const p = q.mul(2).sub(1);
-  const y = float(1).sub(p.x.abs()).sub(p.y.abs());
-  const f = float(1).sub(p.yx.abs()).mul(p.sign().add(p.sign().abs().oneMinus()));
-  const xz = y.lessThan(0).select(f, p);
-  return normalize(vec3(xz.x, y, xz.y));
-};
 
 export class EnvMap {
   /** Sky and clouds, equirectangular, mip-mapped. */

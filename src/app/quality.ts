@@ -24,6 +24,9 @@ export interface Quality {
   giSteps: number;
   contactSteps: number;
   hazeSteps: number;
+  /** Rays per light probe and frame; voxel steps for lamp shadows. */
+  probeRays: number;
+  lampSteps: number;
 }
 
 export const FULL: Quality = {
@@ -47,6 +50,8 @@ export const FULL: Quality = {
   giSteps: 9,
   contactSteps: 14,
   hazeSteps: 28,
+  probeRays: 64,
+  lampSteps: 64,
 };
 
 export const PREVIEW: Quality = {
@@ -70,4 +75,6 @@ export const PREVIEW: Quality = {
   giSteps: 5,
   contactSteps: 6,
   hazeSteps: 10,
+  probeRays: 24,
+  lampSteps: 30,
 };

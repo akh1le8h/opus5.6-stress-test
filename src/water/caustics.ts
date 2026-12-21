@@ -46,7 +46,7 @@ export class Caustics {
     const p = attribute('position', 'vec3').xy, xz = p.mul(L);
     const s = sea.slopeLod(2, xz, float(0.6)).xy.add(sea.slopeLod(1, xz, float(1)).xy.mul(0));
     const c = float(instanceIndex);
-    const eta = float(1).div(float(1.327).add(c.mul(0.008)));
+    const eta = float(1).div(float(1.3325).add(c.mul(0.0025)));
     const sun = U.lightDir.negate();
     const r = refract(sun, normalize(vec3(s.x.negate(), 1, s.y.negate())), eta), r0 = refract(sun, vec3(0, 1, 0), float(1 / 1.335));
     const off = r.xz.div(max(abs(r.y), 0.2)).sub(r0.xz.div(max(abs(r0.y), 0.2)));

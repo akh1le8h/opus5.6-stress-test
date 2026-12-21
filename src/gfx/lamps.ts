@@ -2,18 +2,20 @@
 import * as THREE from 'three/webgpu';
 import { dot, float, If, max, normalize, saturate, uniform, vec3, type N } from './tsl';
 import type { Voxels } from './voxels';
+import type { Shadows } from './shadows';
+import { ign } from './noise';
 import { ggx } from './brdf';
 import { hash33 } from './noise';
 import { U } from './frame';
 
-export interface Lamp { pos: N; color: N; /** current strength, 0 when out */ power: number; base: THREE.Color }
+export interface Lamp { pos: N; color: N; /** index of its shadow map, if it has one */ map?: number; /** current strength, 0 when out */ power: number; base: THREE.Color }
 
 export class Lamps {
   readonly list: Lamp[] = [];
   /** Sum of all lamp power, so shaders can skip the work by day. */
   readonly any = uniform(0) as N;
 
-  constructor(readonly vox: Voxels) {}
+  constructor(readonly vox: Voxels, private readonly shadows: Shadows) {}
 
   add(pos: THREE.Vector3, color: [number, number, number]): Lamp {
     const l: Lamp = { pos: uniform(pos), color: uniform(new THREE.Color(0, 0, 0)), power: 0, base: new THREE.Color(...color) };
@@ -56,7 +58,7 @@ export class Lamps {
         const d = l.pos.sub(p).toVar(), d2 = dot(d, d).toVar(), L = normalize(d).toVar(), raw = dot(n, L).toVar();
         If(l.color.x.greaterThan(1e-5).and(d2.lessThan(140)).and(raw.greaterThan(0).or(trans.greaterThan(0.02))), () => {
           // Jittering both ends turns the blocky voxel shadow into the soft edge a flame throws.
-          const v = this.vox.visible(p.add(n.mul(0.11)).add(j.mul(0.6)), l.pos.add(j), steps);
+          const v = l.map !== undefined ? this.shadows.lamp(l.map, p, n, ign(p.xz.mul(1171).add(p.y.mul(533)), U.frame.mod(64))) : this.vox.visible(p.add(n.mul(0.11)).add(j.mul(0.5)), l.pos.add(j), steps);
           const nl = saturate(raw), H = normalize(L.add(V)), a = max(rough.mul(rough), 0.01);
           const spec = f0.add(f0.oneMinus().mul(saturate(float(1).sub(dot(V, H))).pow(5))).mul(ggx(saturate(dot(n, H)), saturate(dot(n, V)).max(0.05), max(nl, 0.02), a)).min(24);
           const through = albedo.mul(trans).mul(saturate(raw.negate())).mul(0.6);

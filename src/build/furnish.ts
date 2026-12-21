@@ -160,6 +160,7 @@ export function oilLamp(k: Kit) {
 /** The glass chimney, drawn by the glass pass: (radius, height) profile above the lamp's base. */
 export const CHIMNEY: [number, number][] = [[0.026, 0.172], [0.034, 0.19], [0.041, 0.215], [0.036, 0.245], [0.025, 0.275], [0.021, 0.32], [0.022, 0.355]];
 
+/** Tin hurricane lantern; the flame sits 11 cm up. */
 export function stormLantern(k: Kit) {
   const tin: Look = { kind: K.iron, col: [2.2, 2.1, 1.9] };
   k.lathe([[0, 0], [0.066, 0], [0.07, 0.01], [0.068, 0.05], [0.04, 0.062], [0.034, 0.075], [0, 0.075]], tin, { seg: 22 });

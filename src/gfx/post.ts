@@ -342,7 +342,9 @@ const grade = fn('grade', 'vec3', [['c', 'vec3']], ([c]) => {
   const l = luminance(c).toVar();
   const night = U.night;
   // Rods take over in the dark: colours drain and shift to blue.
-  const rod = saturate(night.mul(float(1).sub(smoothstep(0.02, 0.5, l)))).mul(0.55);
+  // Lamplight is bright and warm enough to keep its colour.
+  const warm = saturate(c.x.sub(c.z).div(max(l, 1e-4)).mul(0.9));
+  const rod = saturate(night.mul(float(1).sub(smoothstep(0.015, 0.3, l)))).mul(0.55).mul(warm.oneMinus());
   const x = mix(c, vec3(0.62, 0.82, 1.22).mul(l), rod).toVar();
   const sh = smoothstep(0.18, 0.0, l), hi = smoothstep(0.25, 2.2, l);
   x.mulAssign(mix(vec3(1), vec3(0.965, 0.995, 1.05), sh.mul(0.8)));

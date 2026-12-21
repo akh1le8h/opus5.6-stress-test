@@ -27,6 +27,7 @@ export interface Quality {
   /** Rays per light probe and frame; voxel steps for lamp shadows. */
   probeRays: number;
   lampSteps: number;
+  smokeSteps: number;
 }
 
 export const FULL: Quality = {
@@ -52,6 +53,7 @@ export const FULL: Quality = {
   hazeSteps: 28,
   probeRays: 64,
   lampSteps: 64,
+  smokeSteps: 40,
 };
 
 export const PREVIEW: Quality = {
@@ -77,4 +79,5 @@ export const PREVIEW: Quality = {
   hazeSteps: 10,
   probeRays: 24,
   lampSteps: 30,
+  smokeSteps: 14,
 };

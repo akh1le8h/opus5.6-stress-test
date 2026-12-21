@@ -70,7 +70,9 @@ export function lightingPass(i: LightingInputs): Pass {
       const g = readG(i.gbuffer, p);
       const wp = U.camPos.add(ray.mul(z)).toVar();
       const n = normalize(g.normal).toVar(), V = normalize(U.camPos.sub(wp)).toVar(), L = U.lightDir;
-      const albedo = g.albedo.toVar(), rough = clamp(g.rough, 0.045, 1).toVar(), trans = g.trans.toVar();
+      const albedo = g.albedo.toVar(), rough = clamp(g.rough, 0.045, 1).toVar();
+      // Values above 1 mark cloth: it glows in its own colour, not leaf green.
+      const cloth = step(1.0, g.trans).toVar(), trans = g.trans.sub(cloth).toVar();
       const nv = clamp(dot(n, V), 0.02, 1).toVar(), nlRaw = dot(n, L).toVar();
       const leaf = step(0.02, trans).toVar();
       const rnd = ign(vec2(p), U.frame.mod(64)).toVar();
@@ -94,7 +96,7 @@ export function lightingPass(i: LightingInputs): Pass {
       const spec = F.mul(ggx(nh, nv, nl, max(rough.mul(rough), 0.0025))).min(60);
       const direct = diff.add(spec).mul(nl).toVar();
       // Light that enters a leaf on the far side leaves it yellow-green, and mostly straight on.
-      const through = pow(max(albedo, 1e-4), vec3(0.62, 0.6, 0.86)).mul(vec3(0.62, 0.72, 0.42));
+      const through = mix(pow(max(albedo, 1e-4), vec3(0.62, 0.6, 0.86)).mul(vec3(0.62, 0.72, 0.42)), albedo.mul(albedo).mul(vec3(1.0, 0.94, 0.86)), cloth).toVar();
       const ahead = pow(saturate(dot(V, L).negate()), 5);
       direct.addAssign(through.mul(trans).mul(saturate(nlRaw.negate().mul(0.82).add(0.18)).mul(0.24).add(ahead.mul(0.34))));
       const col = direct.mul(E).toVar();

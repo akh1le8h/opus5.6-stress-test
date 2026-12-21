@@ -38,7 +38,8 @@ export const TREE = { x: 3.9, z: 16.3 };
 /** Floor plan of the hut: centre, yaw, inner size, floor height. The porch runs along the west side. */
 export const HUT = { x: 8.6, z: -11, yaw: 0.06, w: 6, d: 8, porch: 2.1, floor: 1.72 };
 export const JETTY = { x0: -1.4, z0: -10.7, x1: -16.2, z1: -9.3, width: 1.5, deck: 0.92 };
-export const BOAT = { x: -12.6, z: -7.35, yaw: 1.48 };
+/** Moored boat: centre and heading; its bow (+x in its own frame) points out to sea. */
+export const BOAT = { x: -12.6, z: -7.35, yaw: 3.05 };
 export const LAUNDRY = { x0: 4.9, z0: -4.6, x1: 11.4, z1: -3.4 };
 
 /** Trodden sand and earth: x, z. */

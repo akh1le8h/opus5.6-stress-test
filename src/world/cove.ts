@@ -95,10 +95,10 @@ export class Cove {
     dressBeach(ground, surfaces, surf, pipe.opaque, pipe.shadows, q.clutter);
 
     await progress('Raising the hut', 0.62);
-    const home = new Homestead(surfaces, ground, env, pipe.opaque, pipe.shadows, q);
+    const home = new Homestead(surfaces, ground, env, atm, surf, pipe, clouds.detail.texture as unknown as THREE.Texture, q);
     pipe.afterShadows = () => home.update(r, U.time.value);
 
-    const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics },
+    const water = new Water({ lit: pipe.lit, linZ: pipe.linZ, shadows: pipe.shadows, env, surf, sea, caustics, dry: (xz) => home.boat.inside(xz) },
       { grid: q.terrainGrid, levels: 12, cell: q.name === 'full' ? 0.05 : 0.1, ssr: q.ssrSteps });
     pipe.water = water.scene;
 
@@ -146,6 +146,7 @@ export class Cove {
     this.terrain.clip.update(pipe.camera.position);
     this.water.update(pipe.camera.position);
     this.grass.update(pipe.camera);
+    this.home.laundry.update(dt);
     pipe.prof.section('sea', () => {
       this.surf.update(r, dt);
       this.sea.update(r);
@@ -154,7 +155,7 @@ export class Cove {
     });
     // Placeholder until the household has its routine: fire and lamps from dusk.
     const dusk = THREE.MathUtils.smoothstep(-U.sunDir.value.y, -0.02, 0.08);
-    this.home.lamp.power = dusk * 0.5; this.home.lantern.power = dusk * 0.28; this.home.fire.power = dusk * 0.2;
+    this.home.lamp.power = dusk * 1.1; this.home.lantern.power = dusk * 0.75; this.home.fire.power = dusk * 0.3;
     this.atm.update(r);
     // Evening air is hazier than midday air.
     pipe.haze.density.value = 0.0006 + 0.0014 * Math.exp(-((Math.max(U.sunDir.value.y, 0) / 0.2) ** 2));

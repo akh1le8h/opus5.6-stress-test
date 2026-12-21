@@ -21,7 +21,7 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 ## Order of work
 
 1. [x] Cove at golden hour
-2. [ ] Hut, porch, laundry, smoke, jetty, boat
+2. [x] Hut, porch, laundry, smoke, jetty, boat
 3. [ ] Wildlife
 4. [ ] The couple
 5. [ ] Sound

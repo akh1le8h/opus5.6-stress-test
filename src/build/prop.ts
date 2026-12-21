@@ -81,7 +81,7 @@ export function propSurface(s: Surfaces, i: PropIn): Surface {
     // Warp and weft, plus the slubs of hand-spun thread.
     const w = uv.mul(430), th = sin(w.x.mul(3.14159)).mul(sin(w.y.mul(3.14159)));
     alb.mulAssign(m2.x.mul(0.3).add(0.82)).mulAssign(th.mul(0.09).add(0.95)).mulAssign(noiseTex(vec2(uv.x.mul(0.3), uv.y.mul(19)).add(seed)).x.mul(0.22).add(0.88));
-    slope.assign(vec2(sin(w.x.mul(6.28318)), sin(w.y.mul(6.28318))).mul(0.12)); rough.assign(0.96); f0.assign(0.03); trans.assign(0.16);
+    slope.assign(vec2(sin(w.x.mul(6.28318)), sin(w.y.mul(6.28318))).mul(0.12)); rough.assign(0.96); f0.assign(0.03); trans.assign(1.12);
   });
   If(is(K.rope), () => {
     const lay = fract(uv.y.mul(34).add(uv.x.mul(38))).sub(0.5).abs().mul(2).toVar();
@@ -108,24 +108,34 @@ const MEAN: Record<number, [number, number, number]> = {
 export const meanAlbedo = (k: Kit) => (v: number): [number, number, number] => { const m = MEAN[k.mat[v * 4]]; return [m[0] * k.col[v * 3], m[1] * k.col[v * 3 + 1], m[2] * k.col[v * 3 + 2]]; };
 
 /** Mesh of a kit, static in the world. */
-export function propMesh(name: string, kit: Kit, s: Surfaces, scene: THREE.Scene, shadows: Shadows | null, cascades = [0, 1, 2, 3]): THREE.Mesh {
+export function propMesh(name: string, kit: Kit, s: Surfaces, scene: THREE.Scene, shadows: Shadows | null, cascades = [0, 1, 2, 3],
+  o: { /** casts shadows from the table lamp */ lamp?: boolean; /** moves points (w = 1) and directions (w = 0) */ ride?: (p: N, w: 0 | 1) => N; /** wetness 0..1 at a world position */ wet?: (p: N) => N } = {}): THREE.Mesh {
   const g = kit.geometry();
   const v = (k: string, t: string) => varyingProperty(t, `${name}_${k}`);
   const vP = v('p', 'vec3'), vN = v('n', 'vec3'), vU = v('u', 'vec2'), vC = v('c', 'vec3'), vM = v('m', 'vec4');
   const mesh = new THREE.Mesh(g, surfaceMaterial({
     name, vertex: () => {
-      const p = attribute('position', 'vec3');
-      vP.assign(p); vN.assign(attribute('normal', 'vec3')); vU.assign(attribute('uv', 'vec2')); vC.assign(attribute('col', 'vec3')); vM.assign(attribute('mat', 'vec4'));
+      const l = attribute('position', 'vec3'), p = o.ride ? o.ride(l, 1).toVar() : l, n = attribute('normal', 'vec3');
+      vP.assign(p); vN.assign(o.ride ? o.ride(n, 0) : n); vU.assign(attribute('uv', 'vec2')); vC.assign(attribute('col', 'vec3')); vM.assign(attribute('mat', 'vec4'));
       return { position: p, prev: p };
     },
-    surface: () => propSurface(s, { p: vP, n: normalize(vN), uv: vU, col: vC, mat: vM }),
+    surface: () => {
+      const f = propSurface(s, { p: vP, n: normalize(vN), uv: vU, col: vC, mat: vM });
+      if (!o.wet) return f;
+      // Below the splash line: algae, then barnacle crust, and dark wet wood.
+      const w = o.wet(vP).toVar(), y = vP.y.add(noiseTex(vP.xz.add(vP.y).mul(1.3)).x.sub(0.5).mul(0.22)).toVar();
+      const green = smoothstep(0.24, 0.02, y).mul(0.8), crust = smoothstep(0.02, 0.1, y).mul(smoothstep(0.32, 0.2, y)).mul(smoothstep(0.5, 0.62, noiseTex(vec2(vU.x.mul(7), vU.y.mul(7))).y));
+      const alb = mix(mix(f.albedo, vec3(0.045, 0.055, 0.018), green), vec3(0.42, 0.4, 0.35), crust.mul(0.6));
+      return { ...f, albedo: alb.mul(mix(float(1), float(0.5), w)), rough: mix(f.rough, float(0.25), w.mul(0.8)) };
+    },
   }));
   mesh.frustumCulled = false;
   scene.add(mesh);
   if (shadows) {
-    const sm = new THREE.Mesh(g, shadowMaterial(name, Fn(() => shadows.clip.mul(vec4(attribute('position', 'vec3'), 1)))(), THREE.FrontSide));
+    const sm = new THREE.Mesh(g, shadowMaterial(name, Fn(() => shadows.clip.mul(vec4(o.ride ? o.ride(attribute('position', 'vec3'), 1) : attribute('position', 'vec3'), 1)))(), THREE.FrontSide));
     sm.frustumCulled = false;
     sm.userData.cascades = cascades;
+    sm.userData.lamp = o.lamp;
     shadows.scene.add(sm);
   }
   return mesh;

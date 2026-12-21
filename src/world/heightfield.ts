@@ -174,7 +174,7 @@ export function maskRows(from: number, to: number): { a: Uint8Array; b: Uint8Arr
     const scarp = smooth(-0.35, 0.1, d - foot) * smooth(1.55, 0.7, d - foot) * (1 - rp) * smooth(-2, 0, 40 - Math.abs(z));
     // Shingle gathers around the rocks and in drifts at the top of the swash.
     let peb = 0;
-    for (const r of ROCKS) { const q = Math.hypot(x - r.x, z - r.z) - r.r; if (q < 2.6) peb = Math.max(peb, smooth(1.7 + n * 1.4, 0.15, q) * 0.95); }
+    for (const r of ROCKS) { if (r.x > 2.5) continue; const q = Math.hypot(x - r.x, z - r.z) - r.r; if (q < 2.6) peb = Math.max(peb, smooth(1.7 + n * 1.4, 0.15, q) * 0.95); }
     peb = Math.max(peb, smooth(0.55, 1.15, Math.abs(z) / 24 + n * 0.45) * smooth(-9, -3, d) * smooth(9, 4, d) * 0.9);
     peb *= smooth(foot + 0.6, foot - 0.8, d);
     // Strand lines: last night's high tide and an older one above it.

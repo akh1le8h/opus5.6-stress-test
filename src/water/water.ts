@@ -22,6 +22,8 @@ import { foamTex } from './foam';
 const EARTH = 6371000;
 
 export interface WaterInputs {
+  /** 1 where something floating keeps the sea out. */
+  dry?: (xz: N) => N;
   lit: RT; linZ: RT; shadows: Shadows; env: EnvMap; surf: Surf; sea: WindSea; caustics: Caustics;
 }
 
@@ -75,6 +77,7 @@ export class Water {
       const s = surf.view.sample(surf.mapUv(xz)).level(0).toVar();
       const drop = wp.y.sub(ground.y).toVar(); // water standing over the visible ground
       const depth = mix(max(drop, 0), min(max(drop, 0), s.w.add(0.05)), inside).toVar();
+      if (this.i.dry) Discard(this.i.dry(xz).greaterThan(0.5));
       Discard(inside.greaterThan(0.5).and(s.w.lessThan(0.0008)).and(drop.lessThan(0.004)));
 
       // ---- slopes: simulated waves plus wind ripples, calmer where the water is thin

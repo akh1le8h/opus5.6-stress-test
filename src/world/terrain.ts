@@ -1,7 +1,7 @@
 // Ground surface: clipmap geometry and the layered ground material.
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, exp2, float, If, log2, max, mix, normalize, pow, saturate, smoothstep, texture, varying, vec2, vec3, vec4, Fn, type N,
+  abs, clamp, dot, exp2, float, If, log2, max, mix, normalize, pow, saturate, smoothstep, texture, varying, vec2, vec3, vec4, Fn, type N,
 } from '../gfx/tsl';
 import { surfaceMaterial, shadowMaterial } from '../gfx/gbuffer';
 import type { Shadows } from '../gfx/shadows';
@@ -86,6 +86,7 @@ export class Terrain {
       const xz = wp.xz.toVar(), y = wp.y.toVar();
       const g = Surfaces.gradients(xz);
       const n0 = this.ground.normal(xz).toVar();
+      const side = vec2(dot(xz, vec2(-0.25, 0.97)), y.mul(1.0)).toVar(), gs = Surfaces.gradients(side);
       const alb = vec3(0).toVar(), slope = vec2(0).toVar(), rough = float(0).toVar(), ao = float(0).toVar(), tot = float(1e-4).toVar(), hh = float(0).toVar();
       const macro = noiseTex(xz.div(7.3)).toVar(), macro2 = noiseTex(xz.div(23)).toVar();
       const put = (s: Sampled, k: N, tint: N) => {
@@ -101,6 +102,10 @@ export class Terrain {
         const ww = w.toVar();
         If(ww.greaterThan(0.004), () => {
           const s = this.surf.sample(layer, xz, g);
+          if (layer === 'soil') {
+            const f = this.surf.sample('soil', side, gs, 0.8), k = smoothstep(0.88, 0.66, n0.y).toVar();
+            s.albedo = mix(s.albedo, f.albedo, k); s.slope = mix(s.slope, vec2(n0.z.negate(), n0.x).normalize().mul(f.slope.x).sub(n0.xz.normalize().mul(f.slope.y)).mul(1.6), k); s.ao = mix(s.ao, f.ao, k); s.h = mix(s.h, f.h, k);
+          }
           const k = ww.mul(exp2(s.h.mul(9))).toVar();
           let tint: N = float(1);
           if (layer === 'turf') tint = mix(vec3(0.86, 0.95, 0.8), vec3(1.25, 1.12, 0.82), macro.x);

@@ -9,6 +9,8 @@ import type { Renderer, RT } from './pass';
 import { U } from './frame';
 
 export const CASCADES = 4;
+/** Lamps with shadow maps of their own. */
+const LAMPS = 2;
 
 interface Cascade {
   cam: THREE.OrthographicCamera;
@@ -18,6 +20,9 @@ interface Cascade {
   info: N;
   radius: number;
 }
+
+/** Forward and up of the lamp's six views: +x, -x, +y, -y, +z, -z. */
+const FACES: [[number, number, number], [number, number, number]][] = [[[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, 1, 0]], [[0, 0, -1], [0, 1, 0]]];
 
 const _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
 
@@ -31,15 +36,21 @@ export class Shadows {
   /** Index of the cascade being rendered, so casters can pick cheaper detail. */
   readonly index = uniform(0) as N;
   private readonly splits: number[];
+  private readonly face: number;
+  private readonly lampCam = new THREE.PerspectiveCamera(90.5, 1, 0.055, 24);
+  private readonly lampPos = Array.from({ length: LAMPS }, () => uniform(new THREE.Vector3()) as N);
+  private readonly lampProj = uniform(new THREE.Vector4()) as N;
   private readonly reversed: boolean;
   private readonly lit = new THREE.Vector3();
 
   constructor(renderer: Renderer, readonly size: number, splits: number[], private readonly taps: { search: number; filter: number }) {
     this.reversed = renderer.reversedDepthBuffer;
     this.splits = splits;
-    this.depth = new THREE.DepthTexture(size * 2, size * 2, THREE.FloatType);
+    // Two strips under the cascades hold the six views of each lamp.
+    this.face = Math.floor((size * 2) / 6);
+    this.depth = new THREE.DepthTexture(size * 2, size * 2 + this.face * LAMPS, THREE.FloatType);
     this.depth.name = 'shadow.atlas';
-    this.rt = new THREE.RenderTarget(size * 2, size * 2, { count: 0, depthTexture: this.depth } as THREE.RenderTargetOptions);
+    this.rt = new THREE.RenderTarget(size * 2, size * 2 + this.face * LAMPS, { count: 0, depthTexture: this.depth } as THREE.RenderTargetOptions);
     this.scene.matrixWorldAutoUpdate = false;
     for (let i = 0; i < CASCADES; i++) {
       const cam = new THREE.OrthographicCamera();
@@ -109,6 +120,50 @@ export class Shadows {
       first = false;
     });
     r.autoClear = false;
+  }
+
+  /** Renders what the lamp sees in all six directions. Casters opt in with `userData.lamp`. */
+  renderLamp(r: Renderer, k: number, pos: THREE.Vector3) {
+    const c = this.lampCam;
+    c.coordinateSystem = r.coordinateSystem;
+    (c as unknown as { _reversedDepth: boolean })._reversedDepth = this.reversed;
+    c.updateProjectionMatrix();
+    const e = c.projectionMatrix.elements;
+    this.lampPos[k].value.copy(pos);
+    this.lampProj.value.set(e[0], e[10], e[14], r.coordinateSystem === THREE.WebGPUCoordinateSystem || this.reversed ? 1 : 0);
+    for (const o of this.scene.children) o.visible = !!o.userData.lamp && !o.userData.empty;
+    FACES.forEach(([f, u], i) => {
+      c.position.copy(pos);
+      c.up.set(...u);
+      c.lookAt(pos.x + f[0], pos.y + f[1], pos.z + f[2]);
+      c.updateMatrixWorld();
+      this.clip.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+      this.rt.viewport.set(i * this.face, this.size * 2 + k * this.face, this.face, this.face);
+      r.setRenderTarget(this.rt);
+      r.render(this.scene, c);
+    });
+    for (const o of this.scene.children) o.visible = true;
+  }
+
+  /** Lamplight reaching a point, with the soft edge of a small flame. */
+  lamp(k: number, p: N, n: N, rnd: N): N {
+    return Fn(() => {
+      const d = p.add(n.mul(0.025)).sub(this.lampPos[k]).toVar(), a = abs(d).toVar(), m = max(a.x, max(a.y, a.z)).toVar();
+      const id = select(a.x.greaterThanEqual(m), select(d.x.greaterThan(0), float(0), float(1)), select(a.y.greaterThanEqual(m), select(d.y.greaterThan(0), float(2), float(3)), select(d.z.greaterThan(0), float(4), float(5)))).toVar();
+      // Right and up of each face, matching the cameras above.
+      const q = select(id.lessThan(0.5), vec2(d.z, d.y), select(id.lessThan(1.5), vec2(d.z.negate(), d.y), select(id.lessThan(2.5), vec2(d.x, d.z), select(id.lessThan(3.5), vec2(d.x, d.z.negate()), select(id.lessThan(4.5), vec2(d.x.negate(), d.y), vec2(d.x, d.y)))))).div(m);
+      const uv0 = vec2(q.x, q.y.negate()).mul(this.lampProj.x).mul(0.5).add(0.5).toVar();
+      const w = m.mul(0.985).sub(0.012), ndc = this.lampProj.y.negate().mul(w).add(this.lampProj.z).div(w);
+      const ref = select(this.lampProj.w.greaterThan(0.5), ndc, ndc.mul(0.5).add(0.5)).toVar();
+      const s = float(0).toVar(), F = this.face, rot = rnd.mul(6.2831853);
+      Loop({ start: int(0), end: int(12), type: 'int', condition: '<', name: 'li' }, ({ li }: N) => {
+        const r = sqrt(float(li).add(0.5).div(12)).mul(0.0105).add(0.0008), an = float(li).mul(2.399963).add(rot);
+        const c = clamp(uv0.add(vec2(cos(an), sin(an)).mul(r)), 0.002, 0.998).mul(F).add(vec2(id.mul(F), this.size * 2 + k * F));
+        const z = textureLoad(this.depth, ivec2(c)).x;
+        s.addAssign(this.reversed ? step(z, ref) : step(ref, z));
+      });
+      return s.div(12);
+    })();
   }
 
   private read(p: N): N {

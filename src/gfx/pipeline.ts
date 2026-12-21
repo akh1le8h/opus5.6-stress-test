@@ -35,6 +35,10 @@ export class Pipeline {
   /** Last frame's finished image, for reflections. */
   readonly previous: N = texture(new THREE.Texture());
   water: THREE.Scene | null = null;
+  /** Glass, flames and other forward-drawn things, after the water. */
+  readonly fx = new THREE.Scene();
+  /** Drawn over the haze. */
+  smoke: { render(r: Renderer, target: RT): void } | null = null;
   /** Work that needs this frame's shadow maps. */
   afterShadows: (() => void) | null = null;
   clouds: Clouds | null = null;
@@ -60,6 +64,7 @@ export class Pipeline {
     this.camera.coordinateSystem = renderer.coordinateSystem;
     (this.camera as unknown as { _reversedDepth: boolean })._reversedDepth = renderer.reversedDepthBuffer;
     this.opaque.matrixWorldAutoUpdate = false;
+    this.fx.matrixWorldAutoUpdate = false;
     this.gbuffer = makeGBuffer(2, 2);
     this.linZ = makeRT(2, 2, { type: THREE.FloatType, format: THREE.RedFormat, filter: 'nearest', name: 'linZ' });
     this.lit = makeRT(2, 2, { name: 'lit' });
@@ -182,10 +187,14 @@ export class Pipeline {
       if (this.water) {
         r.setRenderTarget(this.hdr);
         r.render(this.water, this.camera);
+        r.render(this.fx, this.camera);
       }
       this.pLinZ.render(r, this.linZ2);
     });
-    P.section('haze', () => this.haze.render(r, this.hdr));
+    P.section('haze', () => {
+      this.smoke?.render(r, this.hdr);
+      this.haze.render(r, this.hdr);
+    });
     P.section('post', () => {
       this.post.resolve(r);
       this.post.output(r, target, dt);

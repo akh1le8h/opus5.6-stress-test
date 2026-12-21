@@ -17,7 +17,7 @@ const SHAPE = 128, DETAIL = 32;
 
 export class Clouds {
   private readonly shape = makeRT3D(SHAPE, SHAPE, SHAPE, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrap: 'repeat', name: 'cloud.shape' });
-  private readonly detail = makeRT3D(DETAIL, DETAIL, DETAIL, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrap: 'repeat', name: 'cloud.detail' });
+  readonly detail = makeRT3D(DETAIL, DETAIL, DETAIL, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrap: 'repeat', name: 'cloud.detail' });
   private readonly acc: PingPong;
   private readonly hist: N;
   private readonly out: N;

@@ -18,12 +18,14 @@ try {
   const info = await page.evaluate(() => window.__driftError ?? { b: window.__drift.backend, a: window.__drift.adapter, spots: window.__drift.spots });
   console.log(`ready in ${((Date.now() - t0) / 1000).toFixed(1)} s`, JSON.stringify(info.b ? [info.b, info.a] : info));
   const list = names === 'all' ? info.spots : names === 'main' ? info.spots.slice(0, 8) : names.split(',');
-  if (flags.cam) list.length = 0;
+  if (flags.cam || flags.follow) list.length = 0;
   for (const [i, c] of (flags.cam ?? '').split(';').filter(Boolean).entries()) list.push(`cam${i}:${c}`);
+  for (const [i, c] of (flags.follow ?? '').split(';').filter(Boolean).entries()) list.push(`follow${i}:${c}`);
   for (const s of list) {
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: 412, height: 892 });
     const r = await page.evaluate(async ([s, n, hour]) => {
-      if (s.startsWith('cam')) window.__drift.look(s.split(':')[1].split(',').map(Number));
+      if (s.startsWith('follow')) { const [k, i, ...v] = s.split(':')[1].split(','); window.__drift.follow(k, Number(i), v.map(Number)); }
+      else if (s.startsWith('cam')) window.__drift.look(s.split(':')[1].split(',').map(Number));
       else window.__drift.go(s, hour ? Number(hour) : undefined);
       await window.__drift.frames(4);
       const t = performance.now();

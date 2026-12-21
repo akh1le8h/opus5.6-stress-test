@@ -128,9 +128,9 @@ export class ScreenGI {
 
 /** Short march towards the light through the depth buffer: shadows between blades, under shells and pebbles. */
 export function contactShadow(linZ: RT, steps: number): (q: N, wp: N, n: N, z: N) => N {
-  return (_q, wp, n, z) => Fn(() => {
+  return (q, wp, n, z) => Fn(() => {
     const o = wp.add(n.mul(z.mul(0.001).add(0.0015))).toVar(), reach = clamp(z.mul(0.055), 0.06, 0.55).toVar();
-    const rnd = ign(wp.xz.mul(1319).add(wp.y.mul(733)), U.frame.mod(64)), lit = float(1).toVar();
+    const rnd = ign(q.mul(U.res).floor(), U.frame.mod(64)), lit = float(1).toVar();
     Loop({ start: int(0), end: int(steps), type: 'int', condition: '<', name: 'ct' }, ({ ct }: N) => {
       const t = float(ct).add(rnd).div(steps).toVar();
       const s = project(U.viewProj, vec4(o.add(U.lightDir.mul(t.mul(reach))), 1));

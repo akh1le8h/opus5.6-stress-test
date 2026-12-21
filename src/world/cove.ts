@@ -21,6 +21,7 @@ import { WindSea } from '../water/fft';
 import { Surf } from '../water/surf';
 import { Water } from '../water/water';
 import { dressBeach } from './beach';
+import { Life } from '../life/life';
 import { buildHeight } from './build';
 import { Homestead } from '../build/homestead';
 import { sowFlowers } from './flowers';
@@ -40,13 +41,15 @@ export type Progress = (label: string, fraction: number) => Promise<void>;
 
 export class Cove {
   hour = 18;
+  /** Where the visitor stands; animals and people react to it, not to a free camera. */
+  readonly player = new THREE.Vector3(0, -60, 0);
   private envHour = -1;
   private envWait = 0;
 
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life,
   ) {}
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
@@ -57,6 +60,7 @@ export class Cove {
     const rockArgs = ROCKS.map((s) => ({ ...s, groundY: Math.round(ground.at(s.x, s.z) * 1000) / 1000 }));
     const rockData = cached('rocks', rockArgs.map((s) => s.groundY).join(), () => Promise.all(rockArgs.map((s) => pool.run('rock', s))));
     const treeData = cached('trees', 'old', () => pool.run('oldTree', undefined));
+    const catData = cached('cat', 'v1', () => pool.run('cat', undefined));
     const shrubData = cached('trees', 'shrubs', () => Promise.all([1, 2, 3].map((seed) => pool.run('shrub', { seed }))));
 
     await progress('Grinding stone, weaving grass', 0.15);
@@ -116,18 +120,21 @@ export class Cove {
       },
       probes: { at: (p, n, v) => home.probes.at(p, n, v), inside: (p) => home.lamps.vox.inside(p, 1.2) },
       local: (f) => home.lamps.shade(f.p, f.n, f.V, f.albedo, f.rough, f.f0, f.trans, q.lampSteps),
-      reflections: (_q, wp, R, rough) => {
+      reflections: (q2, wp, R, rough) => {
         const out = vec4(0).toVar();
         If(rough.lessThan(0.4), () => {
           const h = traceReflection(pipe.linZ, (_uv, p) => {
             const u = project(U.prevViewProj, vec4(p, 1)).uv;
             return texture(pipe.previous, clamp(u, 0, 1)).level(0).xyz;
-          }, wp, R, ign(wp.xz.mul(977), U.frame.mod(64)), { steps: q.ssrSteps, reach: 40 }).toVar();
+          }, wp, R, ign(q2.mul(U.res).floor(), U.frame.mod(64)), { steps: q.ssrSteps, reach: 40 }).toVar();
           out.assign(vec4(h.xyz, h.w.mul(smoothstep(0.4, 0.22, rough))));
         });
         return out;
       },
     }, home.air);
+
+    await progress('Waking the gulls', 0.68);
+    const life = new Life(ground, surf, pipe, parts, await catData, q);
 
     // Let the sea settle into its rhythm before anyone looks.
     for (let i = 0; i < 260; i++) {
@@ -136,7 +143,7 @@ export class Cove {
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life);
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
@@ -147,6 +154,7 @@ export class Cove {
     this.water.update(pipe.camera.position);
     this.grass.update(pipe.camera);
     this.home.laundry.update(dt);
+    this.life.update(dt, U.time.value, this.player);
     pipe.prof.section('sea', () => {
       this.surf.update(r, dt);
       this.sea.update(r);

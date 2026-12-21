@@ -149,7 +149,9 @@ export class Post {
     const coc = (z: N): N => {
       const zf = textureLoad(this.texFocus, ivec2(0, 0)).x.max(0.25);
       const f = float(0.012).div(U.tanHalfFov);
-      const c = f.mul(f).div(this.fstop.mul(zf.sub(f).max(0.05))).mul(z.sub(zf)).div(z.max(0.05)).div(0.024).mul(U.res.y).mul(0.5);
+      // Close up, a photographer stops down to keep the whole subject sharp.
+      const stop = this.fstop.mul(clamp(float(3.2).div(zf), 1, 7));
+      const c = f.mul(f).div(stop.mul(zf.sub(f).max(0.05))).mul(z.sub(zf)).div(z.max(0.05)).div(0.024).mul(U.res.y).mul(0.5);
       const lim = U.res.y.mul(0.011);
       return clamp(c, lim.negate(), lim);
     };

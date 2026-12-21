@@ -44,15 +44,20 @@ export class Kit {
    */
   loft(rings: P3[][], look: Look, o: { uv?: (i: number, j: number) => [number, number]; edge?: (j: number) => number; caps?: boolean; open?: boolean } = {}) {
     const n = rings[0].length, L = rings.length, base = this.pos.length / 3, seed = this.r.next(), closed = !o.open;
-    const N = Array.from({ length: L * n }, () => new THREE.Vector3());
+    const N = Array.from({ length: L * n }, () => new THREE.Vector3()), mid = new THREE.Vector3();
+    rings.forEach((r) => r.forEach((p) => mid.add(new THREE.Vector3(...p)))); mid.divideScalar(L * n);
+    let volume = 0;
     const at = (i: number, j: number) => new THREE.Vector3(...rings[i][j]);
     for (let i = 0; i < L - 1; i++) for (let j = 0; j < (closed ? n : n - 1); j++) {
       const k = (j + 1) % n, a = at(i, j), b = at(i, k), c = at(i + 1, j), d = at(i + 1, k);
       const f = b.clone().sub(c).cross(d.clone().sub(a));
       f.negate();
+      volume += a.sub(mid).dot(f);
       for (const q of [i * n + j, i * n + k, (i + 1) * n + j, (i + 1) * n + k]) N[q].add(f);
     }
-    const m3 = new THREE.Matrix3().getNormalMatrix(this.m), v = new THREE.Vector3();
+    // Loops may run either way round: a closed body always ends up with its outside out.
+    const flip = closed && volume < 0;
+    const m3 = new THREE.Matrix3().getNormalMatrix(this.m).multiplyScalar(flip ? -1 : 1), v = new THREE.Vector3();
     const cols = closed ? n + 1 : n;
     for (let i = 0; i < L; i++) for (let j = 0; j < cols; j++) {
       const q = j % n;
@@ -63,7 +68,7 @@ export class Kit {
     }
     for (let i = 0; i < L - 1; i++) for (let j = 0; j < cols - 1; j++) {
       const a = base + i * cols + j, b = a + 1, c = a + cols, d = c + 1;
-      this.idx.push(a, c, b, b, c, d);
+      if (flip) this.idx.push(a, b, c, b, d, c); else this.idx.push(a, c, b, b, c, d);
     }
     if (o.caps !== false && closed) { this.cap(rings[0], rings[1], look, seed); this.cap(rings[L - 1], rings[L - 2], look, seed); }
   }

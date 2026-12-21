@@ -22,7 +22,7 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 
 1. [x] Cove at golden hour
 2. [x] Hut, porch, laundry, smoke, jetty, boat
-3. [ ] Wildlife
+3. [x] Wildlife
 4. [ ] The couple
 5. [ ] Sound
 6. [ ] Final polish of the seven shots, README, production build
@@ -34,4 +34,8 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
   in any new multi-output `Fn`. `node tools/shader.mjs <material>` writes the generated code to `.tmp/`.
 - `?debug=normal|albedo|rough|ao` shows a G-buffer channel. `tools/shots.mjs --cam=x,y,z,tx,ty,tz,hour,fov` renders any view.
 - Chrome on dual-GPU Windows laptops picks the integrated GPU; the tools pass `--force-high-performance-gpu`.
+- Per-pixel noise must be tied to pixels (`ign(q.mul(U.res).floor(), frame)`), never to world position: up close it turns
+  into smooth stripes that the temporal filter keeps.
+- Closed bodies in `Kit.loft` and `Flesh.grid` orient themselves by their enclosed volume; open sheets need `flip`.
+- `tools/shots.mjs "--follow=gull,0,ahead,up,side,hour,fov,lookUp"` rides along with an animal (gull, flying, crab, fish, butterfly, bat).
 - Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.

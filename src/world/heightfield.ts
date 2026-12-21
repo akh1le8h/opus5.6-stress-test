@@ -168,6 +168,7 @@ export function maskRows(from: number, to: number): { a: Uint8Array; b: Uint8Arr
     grass *= 0.25 + 0.75 * smooth(0.7, 3.2, td + n * 0.8);
     const pioneers = 0.5 * smooth(foot - 3.2, foot - 0.6, d + n * 1.6) * smooth(0.12, 0.5, n2 * 0.6 + n);
     grass = Math.max(grass, pioneers * (1 - track));
+    grass *= smooth(-0.05, 0.4, hd); // nothing grows up through the porch
     for (const r of ROCKS) if (r.x > 2) grass *= smooth(-0.22, 0.12, Math.hypot(x - r.x, z - r.z) - r.r * 0.8 + n2 * 0.1);
     const sand = sat(1 - smooth(-0.1, 1.5, edge) * 0.93);
     // Bare earth where the bank has slumped.

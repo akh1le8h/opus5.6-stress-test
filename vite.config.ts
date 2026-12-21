@@ -10,8 +10,7 @@ const DEPS: Record<string, string[]> = {
   height: HEIGHT,
   rocks: [...BASE, 'src/world/rockgen.ts', 'src/world/mesher.ts'],
   trees: [...HEIGHT, 'src/world/treegen.ts'],
-  plants: [...BASE, 'src/world/plantgen.ts'],
-  arch: [...BASE, 'src/world/archgen.ts', 'src/world/rockgen.ts', 'src/world/mesher.ts'],
+  cat: ['src/world/math.ts', 'src/world/mesher.ts', 'src/life/catgen.ts'],
 };
 
 function generatorHash(): Plugin {

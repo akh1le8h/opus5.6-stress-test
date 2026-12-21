@@ -16,6 +16,8 @@ interface Bench {
   go(name: string, hour?: number): void;
   /** Free camera: eye, target, hour, field of view. */
   look(v: number[]): void;
+  /** Camera that rides along with an animal: kind, index, offset ahead/up/side, hour, field of view. */
+  follow(kind: string, i: number, v: number[]): void;
   frames(n: number): Promise<void>;
   /** Generated fragment and vertex code of a G-buffer material, for debugging. */
   shader(material: string): Promise<{ fragmentShader: string | null; vertexShader: string | null }>;
@@ -43,7 +45,9 @@ async function boot() {
   resize();
   addEventListener('resize', resize);
 
+  let chase: { kind: string; i: number; v: number[] } | null = null;
   const go = (name: string, at?: number) => {
+    chase = null;
     const s = SPOTS[name];
     const y = s.y ?? Math.max(cove.ground.at(s.x, s.z), 0) + (s.eye ?? 1.65);
     pipe.camera.position.set(s.x, y, s.z);
@@ -60,6 +64,10 @@ async function boot() {
     const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     time += dt;
+    if (chase) {
+      const m = cove.life.find(chase.kind, chase.i), [a, u, s] = chase.v;
+      if (m) { const p = new THREE.Vector3().setFromMatrixPosition(m), f = new THREE.Vector3(1, 0, 0).transformDirection(m), q = new THREE.Vector3(-f.z, 0, f.x); pipe.camera.position.copy(p).addScaledVector(f, a).addScaledVector(q, s).add(new THREE.Vector3(0, u, 0)); pipe.camera.lookAt(p.setY(p.y + (chase.v[5] ?? 0))); pipe.post.focus.value = Math.hypot(a, u, s); }
+    }
     pipe.begin(dt, time);
     cove.update(dt);
     renderer.info.reset();
@@ -68,7 +76,9 @@ async function boot() {
   });
   window.__drift = {
     ready: true, backend: info.backend, adapter: info.adapter, spots: Object.keys(SPOTS), go,
+    follow: (kind, i, v) => { chase = { kind, i, v }; cove.hour = v[3]; pipe.camera.fov = v[4]; },
     look: ([x, y, z, tx, ty, tz, hour, fov]) => {
+      chase = null; pipe.post.focus.value = 0;
       pipe.camera.position.set(x, y, z);
       pipe.camera.fov = fov || 55;
       pipe.camera.lookAt(tx, ty, tz);

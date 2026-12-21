@@ -28,6 +28,7 @@ export interface Quality {
   probeRays: number;
   lampSteps: number;
   smokeSteps: number;
+  furShells: number;
 }
 
 export const FULL: Quality = {
@@ -54,6 +55,7 @@ export const FULL: Quality = {
   probeRays: 64,
   lampSteps: 64,
   smokeSteps: 40,
+  furShells: 20,
 };
 
 export const PREVIEW: Quality = {
@@ -80,4 +82,5 @@ export const PREVIEW: Quality = {
   probeRays: 24,
   lampSteps: 30,
   smokeSteps: 14,
+  furShells: 9,
 };

@@ -21,11 +21,13 @@ import { WindSea } from '../water/fft';
 import { Surf } from '../water/surf';
 import { Water } from '../water/water';
 import { dressBeach } from './beach';
+import { Couple } from '../life/couple';
 import { Life } from '../life/life';
 import { buildHeight } from './build';
 import { Homestead } from '../build/homestead';
 import { sowFlowers } from './flowers';
 import { Grass } from './grass';
+import { Floor } from './floor';
 import { Ground } from './ground';
 import { ROCKS, TREE } from './layout';
 import { Materials } from './materials';
@@ -41,6 +43,8 @@ export type Progress = (label: string, fraction: number) => Promise<void>;
 
 export class Cove {
   hour = 18;
+  /** Hours of the day that pass per second; 0 holds time still. */
+  flow = 0;
   /** Where the visitor stands; animals and people react to it, not to a free camera. */
   readonly player = new THREE.Vector3(0, -60, 0);
   private envHour = -1;
@@ -49,7 +53,7 @@ export class Cove {
   private constructor(
     private readonly r: Renderer, private readonly pipe: Pipeline, readonly ground: Ground,
     private readonly atm: Atmosphere, private readonly env: EnvMap, private readonly terrain: Terrain,
-    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life,
+    private readonly water: Water, private readonly grass: Grass, private readonly surf: Surf, private readonly sea: WindSea, private readonly caustics: Caustics, readonly prints: Prints, readonly home: Homestead, readonly life: Life, readonly couple: Couple,
   ) {}
 
   static async create(r: Renderer, pipe: Pipeline, q: Quality, progress: Progress): Promise<Cove> {
@@ -61,6 +65,7 @@ export class Cove {
     const rockData = cached('rocks', rockArgs.map((s) => s.groundY).join(), () => Promise.all(rockArgs.map((s) => pool.run('rock', s))));
     const treeData = cached('trees', 'old', () => pool.run('oldTree', undefined));
     const catData = cached('cat', 'v1', () => pool.run('cat', undefined));
+    const folkData = cached('people', 'v1', () => Promise.all([pool.run('person', 'him'), pool.run('person', 'her')]));
     const shrubData = cached('trees', 'shrubs', () => Promise.all([1, 2, 3].map((seed) => pool.run('shrub', { seed }))));
 
     await progress('Grinding stone, weaving grass', 0.15);
@@ -135,6 +140,7 @@ export class Cove {
 
     await progress('Waking the gulls', 0.68);
     const life = new Life(ground, surf, pipe, parts, await catData, q);
+    const folk = await folkData, couple = new Couple(new Floor(ground, parts), home, prints, surfaces, pipe, folk[0], folk[1], q);
 
     // Let the sea settle into its rhythm before anyone looks.
     for (let i = 0; i < 260; i++) {
@@ -143,27 +149,26 @@ export class Cove {
       if (i % 26 === 25) await progress('Letting the tide in', 0.7 + 0.3 * (i / 260));
     }
     pool.dispose();
-    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life);
+    return new Cove(r, pipe, ground, atm, env, terrain, water, grass, surf, sea, caustics, prints, home, life, couple);
   }
 
   /** Runs the simulations and prepares the frame. Call after the pipeline's camera uniforms are set. */
   update(dt: number) {
     const { r, pipe } = this;
+    this.hour = (this.hour + dt * this.flow + 24) % 24;
     setHour(this.hour);
     this.terrain.clip.update(pipe.camera.position);
     this.water.update(pipe.camera.position);
     this.grass.update(pipe.camera);
     this.home.laundry.update(dt);
     this.life.update(dt, U.time.value, this.player);
+    this.couple.update(dt, U.time.value, this.hour, this.player);
     pipe.prof.section('sea', () => {
       this.surf.update(r, dt);
       this.sea.update(r);
       this.caustics.update(r);
       this.prints.update(r, dt);
     });
-    // Placeholder until the household has its routine: fire and lamps from dusk.
-    const dusk = THREE.MathUtils.smoothstep(-U.sunDir.value.y, -0.02, 0.08);
-    this.home.lamp.power = dusk * 1.1; this.home.lantern.power = dusk * 0.75; this.home.fire.power = dusk * 0.3;
     this.atm.update(r);
     // Evening air is hazier than midday air.
     pipe.haze.density.value = 0.0006 + 0.0014 * Math.exp(-((Math.max(U.sunDir.value.y, 0) / 0.2) ** 2));

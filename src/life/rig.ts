@@ -25,6 +25,8 @@ export class Pose {
   readonly world: THREE.Matrix4[];
   readonly root = new THREE.Matrix4();
   visible = true;
+  /** World matrices are written from outside; `solve` leaves them alone. */
+  direct = false;
   constructor(readonly sk: Skeleton) {
     this.rot = sk.joints.map(() => new THREE.Quaternion()); this.shift = sk.joints.map(() => new THREE.Vector3()); this.world = sk.joints.map(() => new THREE.Matrix4());
   }
@@ -34,6 +36,7 @@ export class Pose {
   offset(name: string) { return this.shift[this.sk.index.get(name)!]; }
   place(p: THREE.Vector3, yaw: number, scale = 1, tilt?: THREE.Quaternion) { _q.setFromAxisAngle(UP, yaw); if (tilt) _q.premultiply(tilt); this.root.compose(p, _q, _s.setScalar(scale)); return this; }
   solve() {
+    if (this.direct) return;
     const { sk } = this;
     for (let i = 0; i < sk.size; i++) {
       const p = sk.parent[i], o = _v.copy(sk.rest[i]);

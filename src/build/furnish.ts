@@ -334,8 +334,30 @@ function porchThings(k: Kit, nets: NetShape[]) {
   for (let i = 0; i < 9; i++) k.at([X - 0.02, 1.82 - 0.24 * Math.sin((i / 8) * Math.PI), 1.7 + i * 0.22], new THREE.Euler(1.57, 0, 0.2), () => float_(k, i + 1));
   k.tube(Array.from({ length: 21 }, (_, i): P3 => [X + 0.02, 1.86 - 0.24 * Math.sin((i / 20) * Math.PI), 1.62 + (i / 20) * 1.92]), 0.006, rope, 6);
   nets.push({ nu: 40, nv: 14, size: [2.6, 0.8], at: (u, v) => { const s = Math.sin(u * Math.PI * 4), z = 1.6 + u * 2.0; return [X - 0.03 - 0.07 * v * (0.6 + 0.4 * Math.sin(u * 23)), 1.9 - 0.22 * Math.sin(u * Math.PI) - 0.08 * s * s - v * (0.6 + 0.15 * Math.sin(u * 9 + 1)), z + 0.03 * Math.sin(u * 31) * v]; } });
-  // Broom, leaning.
-  k.at([X - 0.1, 0, -2.62], 0, () => broom(k, [[-0.14, 0.16, 0], [0.06, 1.42, 0.05]]));
+}
+
+/** Drying rack in the yard with the net he is working on, and his stool. World frame; the net is returned in the hut's. */
+export function netYard(k: Kit, ground: (x: number, z: number) => number, world: (x: number, z: number) => [number, number], seat: [number, number], floorY: number): NetShape {
+  const X = -7.5, z0 = -4.2, z1 = -1.75, H = 1.27, g = (x: number, z: number) => ground(...world(x, z)), P = (x: number, y: number, z: number): P3 => { const [a, b] = world(x, z); return [a, g(x, z) + y, b]; };
+  const pole = (z: number) => (g(X, z0) + (g(X, z1) - g(X, z0)) * ((z - z0) / (z1 - z0))) + H;
+  for (const z of [z0 + 0.16, z1 - 0.16]) for (const s of [-1, 1]) k.tube([P(X + s * 0.42, -0.12, z + s * 0.02), P(X + s * 0.12, 0.8, z), P(X - s * 0.1, H + 0.13, z - s * 0.015)], (t) => 0.034 - 0.007 * t, raw(0.5), 9, 0.1);
+  { const [a, b] = world(X, z0 - 0.12), [c, d] = world(X, z1 + 0.12); k.tube([[a, pole(z0), b], [(a + c) / 2, (pole(z0) + pole(z1)) / 2 - 0.02, (b + d) / 2], [c, pole(z1), d]], 0.029, raw(0.4), 10, 0.09); }
+  k.at([seat[0], ground(...seat), seat[1]], 0.3, () => stool(k, 0.44));
+  // Cork floats along the loose edge on the sand, and a ball of twine by the stool.
+  for (let i = 0; i < 7; i++) { const z = z0 + 0.2 + i * 0.34 + (i > 3 ? 0.35 : 0), x = -6.86 + 0.09 * Math.sin(i * 2.3); k.at(P(x, 0.035, z), new THREE.Euler(1.45, i * 1.1, 0.3), () => k.lathe([[0, -0.03], [0.028, -0.028], [0.034, -0.01], [0.034, 0.01], [0.028, 0.028], [0, 0.03]], { kind: K.plain, col: [0.36, 0.24, 0.13] }, { seg: 14, wobble: 0.02 })); }
+  k.at(P(-6.45, 0.05, -2.62), 0, () => k.lathe([[0, -0.05], [0.03, -0.042], [0.05, -0.01], [0.047, 0.02], [0.026, 0.045], [0, 0.05]], { kind: K.rope, col: [0.32, 0.34, 0.25] }, { seg: 18 }));
+  return { nu: 74, nv: 64, size: [2.6, 3.0], at: (u, v) => {
+    const z = z0 + 0.06 + u * (z1 - z0 - 0.12) + 0.02 * Math.sin(v * 9 + u * 5), base = g(X, z), top = pole(z) - base + 0.03, fold = Math.sin(u * 47 + 2 * Math.sin(u * 9)), bunch = Math.sin(u * 21 + 1);
+    let x: number, y: number;
+    if (v < 0.3) { const w = 1 - v / 0.3; x = X - 0.035 - 0.12 * Math.pow(w, 1.4) - 0.03 * fold * w; y = top - 1.08 * w - 0.05 * bunch * w; } else {
+      const w = (v - 0.3) / 0.7, lap = Math.exp(-(((u - 0.49) / 0.17) ** 2)), sm = (a: number, b: number, t: number) => { const q = Math.min(1, Math.max(0, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+      // At the sides it falls to the sand and spreads; in the middle it is drawn up over his knees.
+      const gx = X + 0.035 + 0.1 * w + 0.52 * sm(0.55, 1, w) + 0.03 * fold * w * (w < 0.62 ? 1 : 0.4), gy = Math.max(0.018 + 0.03 * Math.max(0, fold) + 0.02 * Math.max(0, Math.sin(w * 31 + u * 11)), top - 1.95 * w);
+      const lx = X + 0.035 + 0.46 * sm(0, 0.62, w) + 0.3 * sm(0.5, 1, w), ly = top + (0.625 - top) * Math.pow(sm(0, 0.66, w), 0.8) + 0.028 * fold * Math.sin(w * 3.1) + 0.05 * sm(0.72, 1, w) + 0.012 * Math.sin(w * 40);
+      x = gx + (lx - gx) * lap; y = gy + (ly - gy) * lap;
+    }
+    return [x, g(x, z) + y - floorY, z];
+  } };
 }
 
 export function broom(k: Kit, [a, b]: [P3, P3]) {

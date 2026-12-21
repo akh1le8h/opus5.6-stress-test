@@ -109,7 +109,7 @@ export const meanAlbedo = (k: Kit) => (v: number): [number, number, number] => {
 
 /** Mesh of a kit, static in the world. */
 export function propMesh(name: string, kit: Kit, s: Surfaces, scene: THREE.Scene, shadows: Shadows | null, cascades = [0, 1, 2, 3],
-  o: { /** casts shadows from the table lamp */ lamp?: boolean; /** moves points (w = 1) and directions (w = 0) */ ride?: (p: N, w: 0 | 1) => N; /** wetness 0..1 at a world position */ wet?: (p: N) => N } = {}): THREE.Mesh {
+  o: { /** casts shadows from the table lamp */ lamp?: boolean; /** moves points (w = 1) and directions (w = 0) */ ride?: (p: N, w: 0 | 1) => N; /** the same, one frame ago */ rode?: (p: N) => N; /** wetness 0..1 at a world position */ wet?: (p: N) => N } = {}): THREE.Mesh {
   const g = kit.geometry();
   const v = (k: string, t: string) => varyingProperty(t, `${name}_${k}`);
   const vP = v('p', 'vec3'), vN = v('n', 'vec3'), vU = v('u', 'vec2'), vC = v('c', 'vec3'), vM = v('m', 'vec4');
@@ -117,7 +117,7 @@ export function propMesh(name: string, kit: Kit, s: Surfaces, scene: THREE.Scene
     name, vertex: () => {
       const l = attribute('position', 'vec3'), p = o.ride ? o.ride(l, 1).toVar() : l, n = attribute('normal', 'vec3');
       vP.assign(p); vN.assign(o.ride ? o.ride(n, 0) : n); vU.assign(attribute('uv', 'vec2')); vC.assign(attribute('col', 'vec3')); vM.assign(attribute('mat', 'vec4'));
-      return { position: p, prev: p };
+      return { position: p, prev: o.rode ? o.rode(l) : p };
     },
     surface: () => {
       const f = propSurface(s, { p: vP, n: normalize(vN), uv: vU, col: vC, mat: vM });

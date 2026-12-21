@@ -56,6 +56,7 @@ async function boot() {
     cove.hour = at ?? s.hour;
   };
   go(params.get('spot') ?? 'cove-wide');
+  cove.flow = Number(params.get('flow') ?? 0);
 
   let time = 0, last = performance.now();
   let waiting: { n: number; res: () => void }[] = [];
@@ -65,8 +66,8 @@ async function boot() {
     last = now;
     time += dt;
     if (chase) {
-      const m = cove.life.find(chase.kind, chase.i), [a, u, s] = chase.v;
-      if (m) { const p = new THREE.Vector3().setFromMatrixPosition(m), f = new THREE.Vector3(1, 0, 0).transformDirection(m), q = new THREE.Vector3(-f.z, 0, f.x); pipe.camera.position.copy(p).addScaledVector(f, a).addScaledVector(q, s).add(new THREE.Vector3(0, u, 0)); pipe.camera.lookAt(p.setY(p.y + (chase.v[5] ?? 0))); pipe.post.focus.value = Math.hypot(a, u, s); }
+      const m = chase.kind === 'him' || chase.kind === 'her' ? cove.couple[chase.kind].human.pose.root : cove.life.find(chase.kind, chase.i), [a, u, s] = chase.v;
+      if (m) { const p = new THREE.Vector3().setFromMatrixPosition(m), f = new THREE.Vector3(1, 0, 0).transformDirection(m), q = new THREE.Vector3(-f.z, 0, f.x); pipe.camera.position.copy(p).addScaledVector(f, a).addScaledVector(q, s).add(new THREE.Vector3(0, u, 0)); pipe.camera.lookAt(p.setY(p.y + (chase.v[5] ?? 0))); pipe.post.focus.value = pipe.camera.position.distanceTo(p); }
     }
     pipe.begin(dt, time);
     cove.update(dt);

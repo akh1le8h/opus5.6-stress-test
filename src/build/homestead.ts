@@ -16,7 +16,8 @@ import type { Ground } from '../world/ground';
 import { HUT, JETTY } from '../world/layout';
 import type { Surfaces } from '../world/surfaces';
 import { Afloat } from './afloat';
-import { CHIMNEY, FLUE, furnish, type NetShape } from './furnish';
+import { CHIMNEY, FLUE, furnish, netYard, type NetShape } from './furnish';
+import { fromHut } from '../world/floor';
 import { flames, glassMesh, type GlassShape, netMesh, quadGlass, Smoke, tubeGlass } from './fx';
 import { buildHut, D, panes, solid, W } from './hut';
 import { Kit, type P3 } from './kit';
@@ -30,6 +31,8 @@ const hutDir = ([x, y, z]: P3): THREE.Vector3 => new THREE.Vector3(c * x + s * z
 /** World to hut frame, in shaders. */
 export const inHut = (p: N): N => { const d = p.sub(vec3(HUT.x, HUT.floor, HUT.z)); return vec3(d.x.mul(c).sub(d.z.mul(s)), d.y, d.x.mul(s).add(d.z.mul(c))); };
 
+/** Where he sits to mend nets, in front of the porch. */
+export const STOOL = fromHut(-6.62, -3.0);
 const LAMP: P3 = [-1.95, 0.752, -2.08], PORCH_LANTERN: P3 = [-4.05, 1.7, 0.75], STORM: P3 = [0, 1.93, 0.1];
 const GLOBE: [number, number][] = [[0.036, 0.075], [0.05, 0.1], [0.052, 0.14], [0.042, 0.185], [0.034, 0.21]];
 
@@ -52,6 +55,7 @@ export class Homestead {
     k.at([HUT.x, HUT.floor, HUT.z], HUT.yaw, () => { buildHut(k); nets = furnish(k); });
     const inside = k.pos.length / 3;
     this.laundry = new Laundry(ground, k, scene, shadows);
+    nets.push(netYard(k, h, fromHut, STOOL, HUT.floor));
     propMesh('hut', k, sf, scene, shadows, [0, 1, 2, 3], { lamp: true });
     netMesh(nets, hutToWorld, scene, shadows);
 
@@ -66,8 +70,8 @@ export class Homestead {
     propMesh('boat', b, sf, scene, shadows, [0, 1, 2], { ride: this.boat.ride, wet: (p) => smoothstep(0.16, 0.04, p.y) });
     const post = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), JETTY_YAW).add(new THREE.Vector3(JETTY.x0, 0, JETTY.z0));
     const w = JETTY.width / 2 - 0.1;
-    this.boat.line(post(8.43, JETTY.deck + 0.22, w), [-2.05, 0.4, 0.42], scene, 0.12);
-    this.boat.line(post(14.5, JETTY.deck + 0.22, w), [2.1, 0.62, 0.02], scene, 0.1);
+    this.boat.line(post(8.43, JETTY.deck + 0.22, -w), [-2.05, 0.4, 0.42], scene, 0.12);
+    this.boat.line(post(14.5, JETTY.deck + 0.22, -w), [2.1, 0.62, 0.02], scene, 0.1);
 
     // ---- light
     const vox = new Voxels({ x0: HUT.x - 7.4, y0: 0.7, z0: HUT.z - 6.4, nx: 160, ny: 68, nz: 160, s: 0.08 });

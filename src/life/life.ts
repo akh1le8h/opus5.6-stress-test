@@ -29,7 +29,7 @@ export class Life {
     const crown = (k: number) => { const m = rocks[k]; let b = 0; for (let i = 0; i < m.pos.length; i += 3) if (m.nor[i + 1] > 0.86 && m.pos[i + 1] > m.pos[b + 1]) b = i; return new THREE.Vector3(m.pos[b], m.pos[b + 1] - 0.004, m.pos[b + 2]); };
     const dx = JETTY.x1 - JETTY.x0, dz = JETTY.z1 - JETTY.z0, L = Math.hypot(dx, dz), jetty = (t: number, s: number, y: number) => new THREE.Vector3(JETTY.x0 + (dx * t - dz * s) / L, y, JETTY.z0 + (dz * t + dx * s) / L);
     const sand = (x: number, z: number) => new THREE.Vector3(x, ground.at(x, z), z);
-    const perches = [crown(14), sand(-3.35, -4.3), jetty(14.2, -0.35, JETTY.deck + 0.005), crown(0), crown(2), crown(8), crown(10), sand(-2.4, 5.6), hutToWorld([0, 3.965, -1.2]), hutToWorld([0, 3.965, 1.6]), crown(12), jetty(7.2, 0.3, JETTY.deck + 0.005), sand(-6.6, -12.4)];
+    const perches = [crown(14), sand(-3.35, -4.3), jetty(13.7, 0.36, JETTY.deck - 0.011), crown(0), crown(2), crown(8), crown(10), sand(-2.4, 5.6), hutToWorld([0, 3.965, -1.2]), hutToWorld([0, 3.965, 1.6]), crown(12), jetty(6.9, 0.3, JETTY.deck - 0.011), sand(-6.6, -12.4)];
     this.gulls = new Gulls(opaque, shadows, perches, few ? 5 : 8);
     this.crabs = new Crabs(ground, surf, opaque, shadows, few ? 5 : 11, [[-3.72, -4.78], [-3.1, -3.9], [-4.3, 1.1]]);
     this.fish = new Shoals(ground, opaque, shadows, few ? 2 : 4, few ? 9 : 15);

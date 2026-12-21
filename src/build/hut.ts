@@ -46,8 +46,10 @@ export function buildHut(k: Kit) {
 
   // ---- floor
   for (let x = -W + 0.02; x < W;) {
-    const w = r.range(0.135, 0.185);
-    if (x + w > W + 0.02) break;
+    // The last board is ripped to fit the wall.
+    let w = r.range(0.135, 0.185);
+    if (x > W - 0.01) break;
+    if (W + 0.03 - x < w + 0.06) w = W + 0.03 - x;
     for (let z = -D; z < D;) {
       const L = Math.min(r.range(2.2, 4.4), D - z);
       k.board([x + w / 2, -0.016 + r.range(-0.0015, 0.0015), z + 0.0015], [x + w / 2, -0.016 + r.range(-0.0015, 0.0015), z + L - 0.0015], [0, 1, 0], w - 0.004, 0.032, { kind: K.oiled, col: [0.78, 0.68, 0.56], grime: 0.5 }, { bevel: 0.0025 });
@@ -135,6 +137,9 @@ export function solid(put: (x: number, y: number, z: number, c: P3) => void) {
   for (let x = -W - PORCH - 0.4; x < W + 0.45; x += g) for (let z = -D - 0.4; z < D + 0.4; z += g) for (const o of [0, 0.03]) put(x, roofY(x) + o, z, [0.25, 0.21, 0.17]);
 }
 
+/** Brightness varies freely, hue only a little between warm and cool. */
+export const tone = (r: { range(a: number, b: number): number }, a: number, b: number, hue: number): P3 => { const v = r.range(a, b), w = r.range(-hue, hue); return [v * (1 + w), v, v * (1 - w * 1.2)]; };
+
 export function boulder(k: Kit, c: P3, s: P3, yaw: number) {
   const sd = k.r.next() * 99, n = 9, m = 12, rings: P3[][] = [];
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -150,7 +155,7 @@ export function boulder(k: Kit, c: P3, s: P3, yaw: number) {
     }
     rings.push(ring);
   }
-  k.loft(rings, { kind: K.stone, col: [k.r.range(0.75, 1.1), k.r.range(0.75, 1.05), k.r.range(0.72, 1.0)] }, { uv: (i, j) => [(j / m) * (s[0] + s[2]) * 3 + sd, (i / n) * s[1] * 3], caps: false });
+  k.loft(rings, { kind: K.stone, col: tone(k.r, 0.7, 1.08, 0.07) }, { uv: (i, j) => [(j / m) * (s[0] + s[2]) * 3 + sd, (i / n) * s[1] * 3], caps: false });
 }
 
 function windowSash(k: Kit, P: ReturnType<typeof place>, n: P3, h: Opening) {
@@ -186,7 +191,7 @@ function roof(k: Kit) {
       const w = r.range(0.085, 0.17), t = i * 0.165 + r.range(-0.012, 0.012), len = 0.3;
       if (z + w > z0 - 0.03 && r.next() > 0.004) {
         const a = Math.max(0, t - len + 0.165), lift = r.range(0.004, 0.012), z2 = Math.min(z + w / 2, z1 + 0.02);
-        k.board(at(a, 0.012, z2), at(Math.min(t + 0.165, L + 0.05), 0.026 + lift, z2 + r.range(-0.004, 0.004)), [nx, ny, 0], w - 0.006, 0.011, { kind: K.shingle, col: [r.range(0.72, 1.12), r.range(0.72, 1.08), r.range(0.72, 1.05)], grime: r.range(0.2, 0.9) }, { rough: 1, bevel: 0.002 });
+        k.board(at(a, 0.012, z2), at(Math.min(t + 0.165, L + 0.05), 0.026 + lift, z2 + r.range(-0.004, 0.004)), [nx, ny, 0], w - 0.006, 0.011, { kind: K.shingle, col: tone(r, 0.66, 1.1, 0.045), grime: r.range(0.2, 0.9) }, { rough: 1, bevel: 0.002 });
       }
       z += w;
     }

@@ -23,7 +23,7 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 1. [x] Cove at golden hour
 2. [x] Hut, porch, laundry, smoke, jetty, boat
 3. [x] Wildlife
-4. [ ] The couple
+4. [x] The couple
 5. [ ] Sound
 6. [ ] Final polish of the seven shots, README, production build
 
@@ -38,4 +38,9 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
   into smooth stripes that the temporal filter keeps.
 - Closed bodies in `Kit.loft` and `Flesh.grid` orient themselves by their enclosed volume; open sheets need `flip`.
 - `tools/shots.mjs "--follow=gull,0,ahead,up,side,hour,fov,lookUp"` rides along with an animal (gull, flying, crab, fish, butterfly, bat).
+- The couple: `peoplegen.ts` sculpts them (rest pose faces +x), `human.ts` turns goals (hips, hands, feet, gaze) into joints,
+  `gait.ts` walks, `nav.ts` holds the web of clear lines, `couple.ts` holds the timetable (`DAY`) and every task. A jump in
+  the hour of more than 0.06 puts everyone in place at once; smaller steps let them walk there.
+- `tools/shots.mjs ... --seq=16,30 --p=flow:0.0067` makes a contact sheet while time runs (hours per second).
+- Jetty frames differ: the kit's `z` points north, `fromJetty(a, b)` counts `b` to the south.
 - Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.

@@ -33,6 +33,18 @@ try {
       return { ms: (performance.now() - t) / n, ...window.__drift.stats() };
     }, [s, Number(flags.frames ?? 40), flags.hour ?? '']);
     if (errors.some((e) => e.startsWith('[error]') || e.startsWith('[pageerror]')) && !flags.force) throw new Error('stopped: errors in the console');
+    if (flags.seq) {
+      // Several moments of the same view on one sheet: --seq=count,framesBetween
+      const [n, gap] = flags.seq.split(',').map(Number), pics = [];
+      for (let i = 0; i < n; i++) { pics.push((await page.screenshot({ type: 'jpeg', quality: 85 })).toString('base64')); await page.evaluate((g) => window.__drift.frames(g), gap); }
+      const sheet = await browser.newPage(), cols = Math.ceil(Math.sqrt(n));
+      await sheet.setViewportSize({ width: cols * w, height: Math.ceil(n / cols) * h });
+      await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${cols},${w}px)">${pics.map((p) => `<img src="data:image/jpeg;base64,${p}">`).join('')}</body>`);
+      await sheet.screenshot({ path: `${out}/${s.split(':')[0]}-seq.jpg`, type: 'jpeg', quality: 80 });
+      await sheet.close(); await page.bringToFront();
+      console.log(`${s} sheet of ${n}`);
+      continue;
+    }
     await page.screenshot({ path: `${out}/${s.split(':')[0]}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
     console.log(`${s.padEnd(16)} ${(1000 / r.ms).toFixed(1)} fps  ${r.ms.toFixed(1)} ms  ${r.calls} calls  ${(r.triangles / 1e6).toFixed(2)} Mtri  gpu ${Object.entries(r.gpu).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')}`);
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: w, height: h });

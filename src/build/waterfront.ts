@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { JETTY } from '../world/layout';
 import { noise2 } from '../world/math';
 import { bucket, coil, oar } from './furnish';
+import { tone } from './hut';
 import { K, Kit, type Look, type P3 } from './kit';
 
 const raw = (g = 0.4): Look => ({ kind: K.wood, grime: g });
@@ -13,9 +14,9 @@ const L = Math.hypot(JETTY.x1 - JETTY.x0, JETTY.z1 - JETTY.z0);
 export const JETTY_YAW = Math.atan2(-(JETTY.z1 - JETTY.z0), JETTY.x1 - JETTY.x0);
 export const JETTY_LENGTH = L;
 /** Posts that stand above the deck: distance along the jetty, side. */
-const TALL: [number, number][] = [[4.3, 1], [8.6, 1], [L - 0.35, -1], [L - 0.35, 1], [12.4, 1]];
+const TALL: [number, number][] = [[4.3, 1], [8.6, -1], [L - 0.35, -1], [L - 0.35, 1], [12.4, 1]];
 
-/** Jetty frame: x along it from the shore, y up from mean water, z across (south positive). */
+/** Jetty frame: x along it from the shore, y up from mean water, z across: north is positive, the boat lies on the negative side. */
 export function buildJetty(k: Kit, ground: (x: number, z: number) => number) {
   const r = k.r, H = JETTY.deck, w = JETTY.width / 2;
   const bed = (x: number, z: number) => { const p = k.point([x, 0, z]); return ground(p.x, p.z); };
@@ -31,17 +32,17 @@ export function buildJetty(k: Kit, ground: (x: number, z: number) => number) {
   // Deck: mismatched planks, some proud, one split short, one missing.
   for (let x = -0.45, i = 0; x < L; i++) {
     const p = r.range(0.115, 0.165), short = i === 37 ? 0.42 : 0;
-    if (i !== 58) k.board([x + p / 2, H - 0.028 + r.range(-0.004, 0.005), -w - r.range(-0.01, 0.045)], [x + p / 2 + r.range(-0.008, 0.008), H - 0.028 + r.range(-0.004, 0.005), w + r.range(-0.01, 0.045) - short], [r.range(-0.012, 0.012), 1, 0], p - 0.011, 0.034, { kind: K.wood, col: [r.range(0.88, 1.08), r.range(0.88, 1.05), r.range(0.88, 1.02)], grime: r.range(0.2, 0.7) }, { rough: 2.2 });
+    if (i !== 58) k.board([x + p / 2, H - 0.028 + r.range(-0.004, 0.005), -w - r.range(-0.01, 0.045)], [x + p / 2 + r.range(-0.008, 0.008), H - 0.028 + r.range(-0.004, 0.005), w + r.range(-0.01, 0.045) - short], [r.range(-0.012, 0.012), 1, 0], p - 0.011, 0.034, { kind: K.wood, col: tone(r, 0.8, 1.08, 0.03), grime: r.range(0.2, 0.7) }, { rough: 2.2 });
     x += p;
   }
   // Ladder, cleats, ropes, a crate of floats, creel.
-  for (const x of [9.6, 9.98]) k.tube([[x, H + 0.32, w + 0.06], [x, H - 0.1, w + 0.075], [x, -0.75, w + 0.12]], 0.026, raw(0.7), 9, 0.08);
-  for (let y = 0.7; y > -0.7; y -= 0.27) k.tube([[9.58, y, w + 0.07], [10.0, y + 0.01, w + 0.07]], 0.018, raw(0.75), 8, 0.08);
+  for (const x of [9.6, 9.98]) k.tube([[x, H + 0.32, -w - 0.06], [x, H - 0.1, -w - 0.075], [x, -0.75, -w - 0.12]], 0.026, raw(0.7), 9, 0.08);
+  for (let y = 0.7; y > -0.7; y -= 0.27) k.tube([[9.58, y, -w - 0.07], [10.0, y + 0.01, -w - 0.07]], 0.018, raw(0.75), 8, 0.08);
   k.at([L - 0.75, H - 0.01, -0.35], 0.4, () => coil(k, 0.2, 7, 0.014, rope));
   k.at([L - 1.5, H - 0.01, -0.42], 0.8, () => bucket(k, 0.15, 0.26, true));
   k.at([11.9, H - 0.01, -0.45], 0, () => { for (const y of [0.05, 0.15]) { for (const z of [-0.16, 0.16]) k.board([-0.27, y, z], [0.27, y, z], [0, 0, 1], 0.085, 0.013, raw(0.5)); for (const x of [-0.27, 0.27]) k.board([x, y, -0.16], [x, y, 0.16], [1, 0, 0], 0.085, 0.013, raw(0.5)); } for (let i = 0; i < 9; i++) k.at([r.range(-0.18, 0.18), 0.09 + (i > 5 ? 0.08 : 0), r.range(-0.09, 0.09)], new THREE.Euler(r.range(0, 3), r.range(0, 3), 0), () => k.lathe([[0, -0.055], [0.03, -0.05], [0.045, -0.02], [0.045, 0.02], [0.03, 0.05], [0, 0.055]], { kind: K.paint, col: ([[0.5, 0.18, 0.1], [0.62, 0.56, 0.42], [0.18, 0.3, 0.34]] as P3[])[i % 3], grime: 0.9 }, { seg: 14 })); });
   // Turns of mooring rope round the post the boat lies to.
-  k.tube(Array.from({ length: 60 }, (_, i): P3 => { const a = i * 0.36; return [8.43 + Math.cos(a) * 0.086, H + 0.2 + i * 0.0009 + 0.006 * Math.sin(a * 0.5), w - 0.1 + Math.sin(a) * 0.086]; }), 0.011, rope, 7);
+  k.tube(Array.from({ length: 60 }, (_, i): P3 => { const a = i * 0.36; return [8.43 + Math.cos(a) * 0.086, H + 0.2 + i * 0.0009 + 0.006 * Math.sin(a * 0.5), 0.1 - w + Math.sin(a) * 0.086]; }), 0.011, rope, 7);
 }
 
 // ------------------------------------------------------------------------------------- boat

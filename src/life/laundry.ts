@@ -105,6 +105,9 @@ export class Laundry {
     return this.A.clone().addScaledVector(this.dir, d).add(new THREE.Vector3(0, -0.13 * 4 * s * (1 - s), 0));
   }
 
+  /** Distance of piece `i` along the line. */
+  where(i: number) { return ITEMS[i].at; }
+
   /** Where someone stands to reach piece `i`. */
   spot(i: number): THREE.Vector3 { const q = this.on(ITEMS[i].at); return new THREE.Vector3(q.x + this.dir.z * 0.42, 0, q.z - this.dir.x * 0.42); }
 

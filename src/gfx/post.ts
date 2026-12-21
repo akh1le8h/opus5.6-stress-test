@@ -186,17 +186,17 @@ export class Post {
     this.pMeter = new Pass('meter', Fn(() => {
       const c = this.texResolved.sample(uv()).level(0).xyz;
       const l = max(luminance(c), 1e-6);
-      return vec4(log2(l), 0, 0, 1);
+      return vec4(log2(l), c.x.div(max(c.x.add(c.z), 1e-7)), 0, 1);
     })());
     this.pAdapt = new Pass('adapt', Fn(() => {
-      const s = float(0).toVar(), n = float(0).toVar();
+      const s = float(0).toVar(), n = float(0).toVar(), warm = float(0).toVar();
       Loop({ start: int(0), end: int(27), type: 'int', condition: '<', name: 'my' }, ({ my }: N) => {
         Loop({ start: int(0), end: int(48), type: 'int', condition: '<', name: 'mx' }, ({ mx }: N) => {
-          const l = textureLoad(this.meterRT.texture, ivec2(mx.mul(2), my.mul(2))).x;
+          const m = textureLoad(this.meterRT.texture, ivec2(mx.mul(2), my.mul(2))).toVar(), l = m.x;
           const d = vec2(float(mx).div(48).sub(0.5), float(my).div(27).sub(0.56));
           // Centre-weighted, with highlights counting for less, like a matrix meter.
           const w = exp(dot(d, d).mul(-5)).add(0.12);
-          s.addAssign(l.mul(w)); n.addAssign(w);
+          s.addAssign(l.mul(w)); n.addAssign(w); warm.addAssign(m.y.mul(w));
         });
       });
       const L = s.div(n).toVar();
@@ -204,8 +204,10 @@ export class Post {
       // Bright sand and sky deserve to look bright: daylight is exposed a little over neutral.
       const key = mix(mix(float(-1.3), float(-2.0), smoothstep(0.7, -1.8, L)), float(-4.9), smoothstep(-1.5, -9.0, L));
       const target = clamp(key.sub(L), -6, 10.5).add(this.ev);
-      const prev = log2(max(textureLoad(this.texExp, ivec2(0, 0)).x, 1e-6));
-      return vec4(exp2(mix(prev, target, this.adaptRate)), L, 0, 1);
+      const was = textureLoad(this.texExp, ivec2(0, 0)).toVar(), prev = log2(max(was.x, 1e-6));
+      // White balance: takes some of the orange out of very warm light, as a camera would, and leaves the rest.
+      const f = clamp(warm.div(n), 0.02, 0.98), ratio = f.div(f.oneMinus()), k = clamp(pow(max(ratio.div(1.45), 1), 0.24), 1, 1.5);
+      return vec4(exp2(mix(prev, target, this.adaptRate)), mix(max(was.y, 1), k, this.adaptRate), 0, 1);
     })());
 
     // ------------------------------------------------------------------ bloom
@@ -259,7 +261,7 @@ export class Post {
     const bloomTex = texture(this.up[0].texture);
     return Fn(() => {
       const q = uv().toVar();
-      const E = textureLoad(this.texExp, ivec2(0, 0)).x.toVar();
+      const meter = textureLoad(this.texExp, ivec2(0, 0)).toVar(), E = meter.x, wb = max(meter.y, 1).toVar();
       const c0 = q.sub(0.5).toVar();
       const r2 = dot(c0, c0).toVar();
       // Lateral chromatic aberration, zero in the middle, under a pixel at the corners.
@@ -278,6 +280,7 @@ export class Post {
       // Natural light falloff towards the corners.
       const v = float(1).div(float(1).add(r2.mul(0.62).mul(this.vignette)));
       col.mulAssign(v.mul(v));
+      col.mulAssign(vec3(wb.reciprocal(), 1, wb).div(wb.reciprocal().mul(0.2126).add(0.7152).add(wb.mul(0.0722))));
       const o = filmCurve(grade(col)).toVar();
       // Grain follows density: strongest in the mid-tones, finer than a pixel block.
       const gp = q.mul(this.outRes).floor();

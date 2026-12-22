@@ -11,6 +11,9 @@ const sun = (h: number) => Math.sin((42 * Math.PI) / 180) * Math.sin((17 * Math.
 /** Where that puts it on the drawn scale: full height by day, flattened under the horizon by night. */
 const drawn = (h: number) => { const v = sun(h); return 56 - (v > 0 ? v * 50 : v * 20); };
 export const clock = (h: number) => { const m = Math.floor((((h % 24) + 24) % 24) * 60 + 1e-6); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const REPO = 'https://github.com/akh1le8h/opus5.6-stress-test-20261222';
+/** Android browsers keep their bars on screen unless asked; iPhones offer no full screen for pages. */
+const CAN_FILL = /Android/i.test(navigator.userAgent) && document.fullscreenEnabled;
 const el = <T extends HTMLElement>(html: string): T => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as T; };
 
 export class Interface {
@@ -33,7 +36,8 @@ export class Interface {
       <div class="page"><h1>Drift</h1><p class="lede">A cove, a fisherman's hut, and the old couple who live there. Walk about, or stay in one place and let the evening come.</p>
         <div class="wait"><div class="bar" role="progressbar" aria-label="Building the cove" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="stage" aria-live="polite">Unrolling the chart</p></div>
         <div class="ready" hidden><button class="go" type="button">Step ashore</button></div>
-        ${keys}${detail('detail-title')}</div>
+        ${keys}${detail('detail-title')}
+        <div class="more">${CAN_FILL ? '<button class="fill" type="button">Full screen</button>' : ''}<a href="${REPO}" target="_blank" rel="noopener">Source on GitHub</a></div></div>
       <div class="map">${chart()}</div></main>`);
     this.menu = el(`<section class="menu" aria-label="Time of day and settings" hidden>
       <div class="head"><output class="clock">18:00</output><p class="doing"></p></div>
@@ -46,6 +50,11 @@ export class Interface {
 
     this.range = this.menu.querySelector('input[type=range]')!; this.scale = this.menu.querySelector('.scale')!;
     this.title.querySelector<HTMLButtonElement>('.go')!.onclick = () => on.enter();
+    const fill = this.title.querySelector<HTMLButtonElement>('.fill');
+    if (fill) {
+      fill.onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => this.note('This browser did not allow full screen.', 4));
+      document.addEventListener('fullscreenchange', () => { fill.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+    }
     this.menu.querySelector<HTMLButtonElement>('.go')!.onclick = () => on.close();
     this.menu.querySelector<HTMLButtonElement>('.photo')!.onclick = () => on.photo(true);
     this.tap.onclick = () => (this.photo ? on.photo(false) : on.open());

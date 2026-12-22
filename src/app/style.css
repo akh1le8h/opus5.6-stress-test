@@ -51,6 +51,8 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin:
 .fault { max-width: 30em; }
 .page dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--s-1) var(--s-4); padding-top: var(--s-4) !important; border-top: 1px solid var(--rule) !important; max-width: 24rem; }
 .page dt { color: var(--ink-soft); }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-6); }
+.more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .map { background: var(--paper-deep); overflow: hidden; transition: opacity var(--slow) linear; }
 .built .map { opacity: 0; pointer-events: none; }
 .chart { overflow: visible; width: 100%; height: 100%; display: block; fill: none; stroke: var(--ink); stroke-width: 0.09; stroke-linejoin: round; }

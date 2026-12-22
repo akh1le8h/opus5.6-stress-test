@@ -11,7 +11,7 @@ const sun = (h: number) => Math.sin((42 * Math.PI) / 180) * Math.sin((17 * Math.
 /** Where that puts it on the drawn scale: full height by day, flattened under the horizon by night. */
 const drawn = (h: number) => { const v = sun(h); return 56 - (v > 0 ? v * 50 : v * 20); };
 export const clock = (h: number) => { const m = Math.floor((((h % 24) + 24) % 24) * 60 + 1e-6); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-const REPO = 'https://github.com/akh1le8h/opus5.6-stress-test-20261222';
+const REPO = 'https://github.com/akh1le8h/opus5.6-stress-test';
 /** Android browsers keep their bars on screen unless asked; iPhones offer no full screen for pages. */
 const CAN_FILL = /Android/i.test(navigator.userAgent) && document.fullscreenEnabled;
 const el = <T extends HTMLElement>(html: string): T => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as T; };

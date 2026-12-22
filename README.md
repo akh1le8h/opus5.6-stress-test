@@ -29,9 +29,13 @@ is remembered in the browser and takes about 10. (With WebGL 2 the first visit i
 The finished site is in [`dist/`](dist). It is plain files with relative paths, so any static host will
 do, in a sub-folder too. `npm run build` makes it again.
 
-**On a Windows laptop with two graphics chips,** Chrome uses the slower one unless told otherwise:
-Settings > System > Display > Graphics > add Chrome > Options > High performance. This matters more than
-anything else for speed.
+**On a Windows laptop with two graphics chips,** browsers use the slower one unless told otherwise. In
+Settings > System > Display > Graphics, add the browser's real program, choose High performance, and restart
+the browser. This matters more than anything else for speed. A desktop launcher does not count; the usual
+places are:
+
+- Firefox: `C:\Program Files\Mozilla Firefox\firefox.exe`
+- Chrome: `C:\Program Files\Google\Chrome\Application\chrome.exe`
 
 ## Controls
 
@@ -45,7 +49,7 @@ anything else for speed.
 
 The menu lies along the lower edge so the picture stays visible while you drag the time. It also says
 what the couple are doing at that hour. **Full** is the real thing. **Preview** draws fewer pixels,
-blades and rays, for weaker machines; phones start with it.
+blades and rays, for weaker machines; phones and browsers without WebGPU start with it.
 
 ## Things to look for
 
@@ -118,9 +122,11 @@ These drive an installed Chrome, so run `npx playwright install chrome` once if 
 | `node tools/walk-test.mjs` | 260 random walkers looking for holes, and a tour from beach to bed to jetty |
 | `node tools/listen.mjs` | loudness and tone of the sound mix at six places |
 | `node tools/check-dist.mjs` | serves `dist/` as plain files and times a first and a second visit |
+| `node tools/firefox.mjs [query]` | runs it in an invisible Firefox and says which graphics chip it got |
 
 ## Known limits
 
+- Firefox has only been tested in an invisible window: 19 frames a second in Full at 1280 x 720 on the laptop above.
 - Clouds do not cast shadows on the ground.
 - Under water there is nothing to see: you swim with your head up.
 - The couple walk around furniture but not around you; you step aside for them.

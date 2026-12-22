@@ -5,21 +5,30 @@ export interface GpuInfo {
   adapter: string;
 }
 
+/** The graphics adapter WebGPU offers, or null where only WebGL 2 is left. */
+export async function findAdapter(): Promise<GPUAdapter | null> {
+  // On laptops with two graphics chips, ask for the fast one. Firefox honours this; Chrome and its relatives
+  // ignore it on Windows and log a warning, so they are not asked.
+  const deaf = navigator.userAgent.includes('Windows') && navigator.userAgent.includes('Chrome/');
+  try {
+    const a = await navigator.gpu?.requestAdapter(deaf ? {} : { powerPreference: 'high-performance' });
+    return a?.features.has('core-features-and-limits') ? a : null;
+  } catch { return null; }
+}
+
 /**
  * Creates the renderer: WebGPU when the browser has it, otherwise three's WebGL2 backend.
  * The device is created here rather than by three so the pipeline can ask for more texture
  * bindings and wider G-buffers than the WebGPU defaults.
  */
-export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWebGL: boolean }) {
+export async function createRenderer(canvas: HTMLCanvasElement, opts: { forceWebGL: boolean; adapter?: GPUAdapter | null }) {
   let device: GPUDevice | undefined;
   let adapterName = '';
 
-  if (!opts.forceWebGL && navigator.gpu) {
+  if (!opts.forceWebGL) {
     try {
-      // Chrome ignores powerPreference on Windows and logs a warning if it is passed.
-      const windows = navigator.userAgent.includes('Windows');
-      const adapter = await navigator.gpu.requestAdapter(windows ? {} : { powerPreference: 'high-performance' });
-      if (adapter?.features.has('core-features-and-limits')) {
+      const adapter = opts.adapter === undefined ? await findAdapter() : opts.adapter;
+      if (adapter) {
         const wanted = [
           'core-features-and-limits', 'float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable',
           'timestamp-query', 'depth-clip-control', 'indirect-first-instance',

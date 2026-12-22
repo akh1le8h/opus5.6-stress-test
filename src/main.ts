@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { createRenderer } from './gfx/renderer';
+import { createRenderer, findAdapter } from './gfx/renderer';
 import { Pipeline } from './gfx/pipeline';
 import { U } from './gfx/frame';
 import { FULL, PREVIEW } from './app/quality';
@@ -21,7 +21,9 @@ const keep = (k: Kept) => { Object.assign(kept, k); try { sessionStorage.setItem
 async function boot() {
   const canvas = document.getElementById('view') as HTMLCanvasElement, layer = document.getElementById('ui')!;
   const input = new Input(canvas, layer);
-  const wanted = (params.get('q') as 'full' | 'preview' | null) ?? kept.quality ?? (input.touch ? 'preview' : 'full');
+  const adapter = params.get('gl') === 'webgl' ? null : await findAdapter();
+  // Phones and browsers without WebGPU start light; anyone can switch.
+  const wanted = (params.get('q') as 'full' | 'preview' | null) ?? kept.quality ?? (input.touch || !adapter ? 'preview' : 'full');
   let mode: 'title' | 'walk' | 'menu' | 'photo' = 'title', flow = kept.flow ?? true, sound = kept.sound ?? true, shoot = false;
   let cove: Cove | null = null, player: Player | null = null;
 
@@ -55,7 +57,7 @@ async function boot() {
   input.onRelease = () => { if (mode === 'walk') go('menu'); else if (mode === 'photo') go('walk'); };
 
   let made: Awaited<ReturnType<typeof createRenderer>>;
-  try { made = await createRenderer(canvas, { forceWebGL: params.get('gl') === 'webgl' }); } catch (e) {
+  try { made = await createRenderer(canvas, { forceWebGL: !adapter, adapter }); } catch (e) {
     console.info('No graphics', e);
     ui.failed('This browser could not start 3D graphics.', 'Drift needs WebGPU or WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.');
     window.__driftError = String(e); return;

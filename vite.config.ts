@@ -40,7 +40,8 @@ export default defineConfig({
   // Relative URLs, so dist/ works from any folder of a static host.
   base: './',
   plugins: [generatorHash()],
-  server: { port: 5188, strictPort: true },
+  // Browser profiles and pictures land in these folders; a change there must not reload the page.
+  server: { port: 5188, strictPort: true, watch: { ignored: ['**/.tmp/**', '**/dist/**', '**/shots/**'] } },
   preview: { port: 5189, strictPort: true },
   worker: { format: 'es' },
   build: { target: 'es2023', chunkSizeWarningLimit: 2500 },

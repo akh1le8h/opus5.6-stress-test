@@ -43,6 +43,8 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
   in any new multi-output `Fn`. `node tools/shader.mjs <material>` writes the generated code to `.tmp/`.
 - `?debug=normal|albedo|rough|ao` shows a G-buffer channel. `tools/shots.mjs --cam=x,y,z,tx,ty,tz,hour,fov` renders any view.
 - Chrome on dual-GPU Windows laptops picks the integrated GPU; the tools pass `--force-high-performance-gpu`.
+- Firefox on Windows gives WebGPU the slow chip unless asked for `high-performance`, and may offer no WebGPU at all in a
+  normal window; then Drift runs on WebGL 2 on whatever chip draws the browser, and starts in Preview.
 - Per-pixel noise must be tied to pixels (`ign(q.mul(U.res).floor(), frame)`), never to world position: up close it turns
   into smooth stripes that the temporal filter keeps.
 - Closed bodies in `Kit.loft` and `Flesh.grid` orient themselves by their enclosed volume; open sheets need `flip`.

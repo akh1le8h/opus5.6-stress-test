@@ -42,8 +42,6 @@ export const hash21 = fn('hash21', 'float', [['p', 'vec2']], ([p]) => hash22(p).
 export const hash33 = fn('hash33', 'vec3', [['p', 'vec3']], ([p]) =>
   vec3(pcg3(uvec3(floor(p).add(OFF)))).mul(INV));
 
-export const hash31 = fn('hash31', 'float', [['p', 'vec3']], ([p]) => hash33(p).x);
-
 const fade2 = (f: N) => f.mul(f).mul(f).mul(f.mul(f.mul(6).sub(15)).add(10));
 
 /** Gradient noise, about -1..1, with period `per` (in cells). */
@@ -167,9 +165,6 @@ export const worley3 = fn('worley3', 'float', [['p', 'vec3'], ['per', 'float']],
   });
   return f1;
 });
-
-export const remap = (x: N, a: N, b: N, c: N, d: N): N =>
-  float(x).sub(a).div(float(b).sub(a)).clamp(0, 1).mul(float(d).sub(c)).add(c);
 
 /** Interleaved gradient noise: a cheap, well-spread per-pixel random for jittering ray marches. */
 export const ign = fn('ign', 'float', [['p', 'vec2'], ['frame', 'float']], ([p, frame]) => {

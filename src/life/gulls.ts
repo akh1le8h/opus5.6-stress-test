@@ -87,8 +87,9 @@ function trunkField(x: number, y: number, z: number): number {
 function stander(): Flesh {
   const f = new Flesh(STAND), m = surfaceNets(trunkField, [-0.24, 0.085, -0.085], [0.205, 0.375, 0.085], 0.0062, 1.7), base = f.pos.length / 3;
   for (let i = 0; i < m.ao.length; i++) {
-    const p = [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]], up = p[1] - 0.6 * p[0];
-    const nb = smooth(0.17, 0.225, up), hb = smooth(0.235, 0.262, p[1] - 0.25 * p[0]) * smooth(0.285, 0.31, p[1]);
+    const p = [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]], rise = (p[0] - 0.045) * 0.5 + (p[1] - 0.235) * 0.9;
+    // Only what lies ahead of and above the shoulders follows the neck.
+    const nb = smooth(0, 0.05, rise), hb = smooth(0.235, 0.262, p[1] - 0.25 * p[0]) * smooth(0.285, 0.31, p[1]);
     f.vert(p, [m.nor[i * 3], m.nor[i * 3 + 1], m.nor[i * 3 + 2]], [0, 0], WHITE as number[], hb > 0 ? 'head' : 'neck', hb > 0 ? 'neck' : 'body', hb > 0 ? hb : nb);
   }
   for (const i of m.idx) f.idx.push(base + i);

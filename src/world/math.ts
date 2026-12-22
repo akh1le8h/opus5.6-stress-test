@@ -111,31 +111,6 @@ export function fbm3(x: number, y: number, z: number, oct: number, seed = 0, gai
   return s / n;
 }
 
-/** Signed distance to a closed polygon (positive inside) and the third component interpolated along the nearest edge. */
-export function polySdf(px: number, pz: number, poly: readonly (readonly number[])[], out: { d: number; w: number }) {
-  let best = 1e18, w = 0, inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const ax = poly[j][0], az = poly[j][1], bx = poly[i][0], bz = poly[i][1];
-    const ex = bx - ax, ez = bz - az, qx = px - ax, qz = pz - az;
-    const t = sat((qx * ex + qz * ez) / (ex * ex + ez * ez));
-    const dx = qx - ex * t, dz = qz - ez * t, d2 = dx * dx + dz * dz;
-    if (d2 < best) { best = d2; w = poly[j].length > 2 ? lerp(poly[j][2], poly[i][2], t) : 0; }
-    if (az > pz !== bz > pz && px < (ex * (pz - az)) / ez + ax) inside = !inside;
-  }
-  out.d = inside ? Math.sqrt(best) : -Math.sqrt(best);
-  out.w = w;
-}
-
-/** Closed Catmull-Rom resampling, so hand-placed outlines have no corners. */
-export function smoothClosed(poly: readonly (readonly number[])[], per: number): number[][] {
-  const n = poly.length, dim = poly[0].length, out: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = poly[(i + n - 1) % n], p1 = poly[i], p2 = poly[(i + 1) % n], p3 = poly[(i + 2) % n];
-    for (let k = 0; k < per; k++) out.push(crPoint(p0, p1, p2, p3, k / per, dim));
-  }
-  return out;
-}
-
 /** Open Catmull-Rom resampling with a maximum step length. */
 export function smoothOpen(pts: readonly (readonly number[])[], step: number): number[][] {
   const n = pts.length, dim = pts[0].length, out: number[][] = [];
@@ -173,31 +148,3 @@ export function lineDist(px: number, pz: number, pts: readonly (readonly number[
   for (let c = 2; c < a.length; c++) out.v.push(lerp(a[c], b[c], bt));
 }
 
-/** Thin-plate spline through scattered (x, z, h) points. */
-export function thinPlate(pts: readonly (readonly number[])[], stiffness = 0): (x: number, z: number) => number {
-  const n = pts.length, m = n + 3, S = 0.01;
-  const A = Array.from({ length: m }, () => new Float64Array(m + 1));
-  const phi = (r2: number) => (r2 < 1e-12 ? 0 : 0.5 * r2 * Math.log(r2));
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) A[i][j] = phi(((pts[i][0] - pts[j][0]) * S) ** 2 + ((pts[i][1] - pts[j][1]) * S) ** 2);
-    A[i][i] += stiffness;
-    A[i][n] = A[n][i] = 1; A[i][n + 1] = A[n + 1][i] = pts[i][0] * S; A[i][n + 2] = A[n + 2][i] = pts[i][1] * S;
-    A[i][m] = pts[i][2];
-  }
-  for (let c = 0; c < m; c++) {
-    let p = c;
-    for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]];
-    for (let r = 0; r < m; r++) {
-      if (r === c) continue;
-      const f = A[r][c] / A[c][c];
-      if (f) for (let k = c; k <= m; k++) A[r][k] -= f * A[c][k];
-    }
-  }
-  const w = A.map((row, i) => row[m] / row[i]);
-  return (x, z) => {
-    let s = w[n] + w[n + 1] * x * S + w[n + 2] * z * S;
-    for (let i = 0; i < n; i++) s += w[i] * phi(((x - pts[i][0]) * S) ** 2 + ((z - pts[i][1]) * S) ** 2);
-    return s;
-  };
-}

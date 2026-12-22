@@ -12,7 +12,6 @@ const iron: Look = { kind: K.iron, col: [1, 1, 1] };
 
 const L = Math.hypot(JETTY.x1 - JETTY.x0, JETTY.z1 - JETTY.z0);
 export const JETTY_YAW = Math.atan2(-(JETTY.z1 - JETTY.z0), JETTY.x1 - JETTY.x0);
-export const JETTY_LENGTH = L;
 /** Posts that stand above the deck: distance along the jetty, side. */
 const TALL: [number, number][] = [[4.3, 1], [8.6, -1], [L - 0.35, -1], [L - 0.35, 1], [12.4, 1]];
 

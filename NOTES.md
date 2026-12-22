@@ -25,7 +25,16 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 3. [x] Wildlife
 4. [x] The couple
 5. [x] Sound
-6. [ ] Final polish of the seven shots, README, production build
+6. [x] Walking, menu, photo mode, touch
+7. [x] Final polish of the seven shots, README, production build
+
+## If there is a next round
+
+- Cloud shadows on the ground and sea.
+- Bounce light at half resolution would save about 14 ms a frame at 1080p; check leaf edges and the porch first.
+- Far shadow cascades could refresh every second or third frame.
+- Clavicle joints, so the shoulders of the cardigan do not peak when she reaches up to the line.
+- The view under water.
 
 ## Things to know
 
@@ -45,4 +54,6 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 - Jetty frames differ: the kit's `z` points north, `fromJetty(a, b)` counts `b` to the south.
 - Sound: `audio/render.ts` computes every sample (worker, cached), `audio/scape.ts` places and mixes them live.
   `node tools/listen.mjs` prints loudness and octave balance at six places.
+- Low-resolution buffers with holes (clouds behind objects) need lookups that skip the holes, in the history as well as
+  on screen, or everything in front gets a pale rim. `Clouds.clear` does this.
 - Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.

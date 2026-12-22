@@ -1,57 +1,63 @@
-# Drift - architecture
+# How Drift is put together
 
-One fixed island, about 500 x 500 m, generated in the browser at load time. No downloaded
-assets: every mesh, texture, shader and sound comes out of this repository's code.
+One hand-placed cove of about 50 x 50 m, generated in the browser. `+x` is east (inland), `-x` west (open
+sea, sunset), `+z` south, `+y` up; metres; mean sea level is 0. `src/world/layout.ts` holds every position
+that matters: shoreline, rocks, tree, hut, jetty, boat, washing line, paths.
 
-## World axes and scale
+## Folders
 
-Metres. `+x` east, `+z` south, `+y` up, sea level `y = 0`. The heightfield covers 640 x 640 m
-centred on the origin. The sun rises in the east over the cove and sets in the west behind the hill.
+| Folder | What lives there |
+|---|---|
+| `src/gfx` | Renderer, G-buffer, shadows, lighting, bounce light, probes, lamps, haze, reflections, post-processing, shared noise |
+| `src/sky` | Atmosphere tables, sun, moon and stars, clouds, environment map |
+| `src/water` | Wind sea (FFT), shallow-water surf, caustics, foam, the water surface |
+| `src/world` | Ground, materials, rocks, tree, grass, scrub, beach debris, footprints, walkable floor and solids, and `cove.ts`, which assembles all of it |
+| `src/build` | Joinery kit, hut, furniture, jetty, boat, glass, flames, smoke, things people carry |
+| `src/life` | Skeletons, animals, laundry, the couple: figures, solver, gait, paths, timetable |
+| `src/audio` | Sound synthesis and the live mix |
+| `src/gen` | Worker pool, jobs and cache for the heavy generators |
+| `src/app` | Player, input, interface, quality settings, named views, test hooks |
+| `tools`, `dev` | Playwright checks; lab pages for single systems |
 
-```
-              N  (-z)
-     north cliffs ______________
-      ___/        FOREST        \___
-     /           (60,-95)           \   north headland (175,-20)
-    |  HILL + OAK     stream          |
-  W |  (-85,-30)   WATERFALL (30,16)  \
-    |              POOL (43,26) --- BEACH ( COVE (130,65)   E  sunrise, moonrise
-    |   meadow          stream        /
-     \        ARCH (8,118)           /
-      \___      south headland (120,160)
-          \______________________/
-              S  (+z)
-```
+## Starting up
 
-## Renderer
+`main.ts` draws the arrival page, creates the renderer and calls `Cove.create`. Heights, rocks, tree, shrubs,
+people, cat and sounds are computed in a pool of workers and kept in IndexedDB. The key contains a hash of the
+generator's own source (a Vite plugin in `vite.config.ts` lists which files count), so a changed generator never
+meets old data. Meanwhile the graphics card bakes noise, twelve materials, cloud volumes and sky tables. The surf then
+runs for 26 simulated seconds so the sea has settled before anyone looks.
 
-`WebGPURenderer` with its WebGL2 backend as fallback. All shaders are written once in TSL and
-compiled to WGSL or GLSL. three.js supplies the renderer, scene graph and shader compiler; the
-lighting pipeline is ours.
+## A frame
 
-## Frame
+1. **Simulate.** Surf (shallow water, second-order finite volumes with HLL fluxes, 150 steps a second), wind sea,
+   caustics, footprints. On the processor: animals, cloth, the couple.
+2. **Shadows.** Four sun or moon cascades share one depth atlas. Two more strips hold six faces each for lamp and
+   lantern, drawn only when lit.
+3. **Probes.** 21 x 8 x 21 probes around the hut trace 64 rays each through its voxel copy.
+4. **G-buffer.** Albedo and occlusion; normal and roughness; object motion, translucency and reflectance; reversed
+   depth.
+5. **Clouds**, at three quarters of the resolution, accumulated by direction.
+6. **Bounce light.** Horizon search with a visibility bitmask, using last frame's picture as the light source.
+7. **Lighting.** Sky and lit surfaces in two passes.
+8. **Water and glass**, drawn over a copy of the lit scene so they can refract it. Then smoke and haze.
+9. **Post.** Temporal anti-aliasing, lens blur, bloom, metering (exposure and white balance), film curve, grain.
 
-1. **Simulate** - FFT ocean spectrum, shallow-water surf in the cove, foam and sand wetness,
-   pool ripples, refracted caustics.
-2. **Sky** - Hillaire atmosphere LUTs, cloud shadow map, sky cube -> GGX prefiltered IBL + SH.
-3. **Shadows** - 4 stabilised cascades in one atlas, PCSS filtering.
-4. **G-buffer** - albedo+AO, normal+roughness, velocity+translucency+specular, reversed-Z depth.
-5. **Screen-space** - visibility-bitmask AO and one-bounce GI, contact shadows, SSR.
-6. **Lighting** - one full-screen resolve: sun/moon, foliage transmission, IBL, ground bounce,
-   sky visibility, caustics, fireflies.
-7. **Water** - forward pass that refracts and reflects the lit scene.
-8. **Volumetrics** - ray-marched fog, shafts, mist, underwater medium; volumetric clouds.
-9. **Particles** - spray, mist, fireflies, dust.
-10. **Post** - TAA, depth of field, bloom, auto exposure, filmic curve, grade, aberration,
-    vignette, grain.
+Everything opaque uses `surfaceMaterial` (`gfx/gbuffer.ts`), which takes a vertex program and a surface function.
+Shadow casters are separate meshes in `shadows.scene`; `userData.cascades` and `userData.lamp` say where they count.
 
-## Generation at load
+## People
 
-| What | Where | How |
-|---|---|---|
-| Heightfield | worker | hand-placed control points + coast polygon, noise, droplet erosion |
-| Cliffs, stacks | workers | signed distance field with joint-block fracture, surface nets |
-| Boulders, arch stones | workers | plane-cut and chipped solids |
-| Trees | workers | space colonisation + pipe model, individual leaves, baked sky visibility |
-| PBR texture sets | GPU | tileable noise -> height -> normal, AO, roughness, albedo |
-| Clouds | GPU | Perlin-Worley 3D textures |
+`peoplegen.ts` meshes each garment from its own distance field and gives every vertex up to four bones.
+`human.ts` holds goals (hips, bends, hands, feet, gaze) and solves the joints; `ease` blends from one set of goals to the
+next, which is how one action melts into another. `gait.ts` plants each foot on the ground until the body has passed over
+it. `couple.ts` turns the timetable in `chronicle.ts` into a queue of acts. If the hour jumps, everyone is put in
+place at once; if it flows, they walk there.
+
+## WebGL 2
+
+The same node graph compiles to both languages. WebGL 2 allows 16 textures in a fragment shader, and the lighting pass
+uses exactly 16: anything new there must replace something.
+
+## Traps worth knowing
+
+See the list at the end of [NOTES.md](../NOTES.md).

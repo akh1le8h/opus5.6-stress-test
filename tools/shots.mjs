@@ -45,7 +45,7 @@ try {
       console.log(`${s} sheet of ${n}`);
       continue;
     }
-    await page.screenshot({ path: `${out}/${s.split(':')[0]}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: 88 } : {}) });
+    await page.screenshot({ path: `${out}/${s.split(':')[0]}.${flags.jpg ? 'jpg' : 'png'}`, ...(flags.jpg ? { type: 'jpeg', quality: Number(flags.jpg) > 1 ? Number(flags.jpg) : 88 } : {}) });
     console.log(`${s.padEnd(16)} ${(1000 / r.ms).toFixed(1)} fps  ${r.ms.toFixed(1)} ms  ${r.calls} calls  ${(r.triangles / 1e6).toFixed(2)} Mtri  gpu ${Object.entries(r.gpu).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' ')}`);
     if (s === 'phone' && names !== 'phone') await page.setViewportSize({ width: w, height: h });
   }

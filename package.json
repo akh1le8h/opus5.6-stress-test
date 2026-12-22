@@ -2,7 +2,7 @@
   "name": "drift",
   "version": "1.0.0",
   "private": true,
-  "description": "Drift - a small photorealistic island in the browser, made entirely in code.",
+  "description": "Drift - a small photorealistic cove in the browser, made entirely in code.",
   "type": "module",
   "scripts": {
     "dev": "vite",

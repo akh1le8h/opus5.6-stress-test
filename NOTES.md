@@ -59,3 +59,8 @@ wildlife, and an old couple living their day. Everything is made in code. (The f
 - Low-resolution buffers with holes (clouds behind objects) need lookups that skip the holes, in the history as well as
   on screen, or everything in front gets a pale rim. `Clouds.clear` does this.
 - Generated data is cached in IndexedDB, keyed by a hash of the generator sources listed in `vite.config.ts`.
+- The showcase film: `src/app/shots.ts` holds the eight camera moves (one framing for 16:9, one for 9:16), `src/app/film.ts`
+  steps the world by a fixed time per frame (`?film=wide|tall`), `tools/film.mjs` drives it. `look` makes stills, `shoot` lossless
+  shots, `sound` takes the same steps into an offline audio context, `cut` joins it all. People and gulls carry on from one
+  shot to the next, so record sound for the same list of shots, in the same order, as the picture was filmed.
+- Pages for a long render come from their own build in `.tmp/film/`, so editing `src/` meanwhile is safe.

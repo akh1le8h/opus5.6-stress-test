@@ -2,3 +2,5 @@ node_modules/
 .vite/
 *.log
 .tmp/
+# Rendered with tools/film.mjs; too large for GitHub.
+shots/*.mp4

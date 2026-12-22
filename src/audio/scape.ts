@@ -23,7 +23,9 @@ interface Loop { gain: GainNode; pan: PannerNode | null; filter: BiquadFilterNod
 interface Shore { x: number; z: number; rumble: Loop; crash: Loop; hiss: Loop; crashNow: number; hissNow: number }
 
 export class Soundscape {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
+  /** Recording offline: runs whenever it is told to, and listens once per film frame. */
+  private tape = false; private held = 0;
   private buf = new Map<string, AudioBuffer>();
   private master!: GainNode;
   private meter!: AnalyserNode;
@@ -44,8 +46,19 @@ export class Soundscape {
 
   /** Call from a click, tap or key press. */
   async start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') await this.ctx.resume(); return; }
-    const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), bank = await this.bank;
+    if (this.ctx) { if (this.ctx.state === 'suspended') await (this.ctx as AudioContext).resume(); return; }
+    await this.wire((this.ctx = new AudioContext({ latencyHint: 'interactive' })));
+    this.fade();
+  }
+
+  /** Film mode: everything from now on is heard by `c`, from its own zero. */
+  async record(c: OfflineAudioContext) {
+    this.tape = true; this.held = 0; this.voices = 0; this.shores = []; this.buf.clear(); this.ctx = c;
+    await this.wire(c); this.master.gain.value = 0.95;
+  }
+
+  private async wire(c: BaseAudioContext) {
+    const bank = await this.bank;
     for (const [k, a] of Object.entries(bank)) { const b = c.createBuffer(1, a.length, RATE); b.copyToChannel(a as Float32Array<ArrayBuffer>, 0); this.buf.set(k, b); }
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.008; comp.release.value = 0.25;
     this.master = c.createGain(); this.master.gain.value = 0;
@@ -58,7 +71,6 @@ export class Soundscape {
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate, k = Math.exp(-t * 16); lp += (this.r.range(-1, 1) - lp) * (0.5 * Math.exp(-t * 6) + 0.12); d[i] = lp * k * (t < 0.004 ? 0 : 1); } }
     room.buffer = ir; this.wet = c.createGain(); this.wet.gain.value = 0; this.inF.connect(room); room.connect(this.wet); this.wet.connect(this.master);
     this.build();
-    this.fade();
   }
 
   private build() {
@@ -99,7 +111,7 @@ export class Soundscape {
   /** One-shot at a place, or in the listener's own body when `at` is null. */
   play(name: string, at: V | null, gain: number, rate = 1, ref = 2) {
     const c = this.ctx, b = this.buf.get(name);
-    if (!c || !b || this.voices > 28 || c.state !== 'running') return;
+    if (!c || !b || (!this.tape && (this.voices > 28 || c.state !== 'running'))) return;
     const s = c.createBufferSource(), g = c.createGain(), to = at && Soundscape.indoors(at) ? this.inF : at ? this.outF : this.master;
     s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g);
     if (at) { const p = this.panner(at, ref, 1.15); g.connect(p); p.connect(to); } else g.connect(to);
@@ -128,7 +140,8 @@ export class Soundscape {
 
   update(dt: number, h: Hearing) {
     const c = this.ctx;
-    if (!c || !this.loops || c.state !== 'running') return;
+    if (!c || !this.loops || (!this.tape && c.state !== 'running')) return;
+    if (this.tape) { this.held += dt; if (this.held < 1 / 24 - 1e-6) return; dt = this.held; this.held = 0; }
     const now = c.currentTime, set = (p: AudioParam, v: number, tc = 0.08) => p.setTargetAtTime(v, now, tc), e = h.camera.matrixWorld.elements, L = c.listener, cam = h.camera.position;
     if (L.positionX) { set(L.positionX, cam.x, 0.03); set(L.positionY, cam.y, 0.03); set(L.positionZ, cam.z, 0.03); set(L.forwardX, -e[8], 0.03); set(L.forwardY, -e[9], 0.03); set(L.forwardZ, -e[10], 0.03); set(L.upX, e[4], 0.03); set(L.upY, e[5], 0.03); set(L.upZ, e[6], 0.03); }
     else { const old = L as unknown as { setPosition(x: number, y: number, z: number): void; setOrientation(...v: number[]): void }; old.setPosition(cam.x, cam.y, cam.z); old.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]); }

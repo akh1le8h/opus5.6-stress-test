@@ -103,7 +103,8 @@ export class Clouds {
       // Wisps below, cauliflower above.
       const dd = d.mul(0.5).add(d2.mul(0.33)).add(d3.mul(0.17)).sub(0.5).mul(1.45).add(0.5).clamp(0, 1).toVar();
       const er = mix(dd, dd.oneMinus(), smoothstep(0.04, 0.22, k));
-      out.assign(smoothstep(0.0, 0.075, base.sub(er.mul(0.56).mul(smoothstep(0.95, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
+      // The threshold sits a little above zero, or erosion leaves the sky littered with crumbs.
+      out.assign(smoothstep(0.045, 0.12, base.sub(er.mul(0.56).mul(smoothstep(0.95, 0.0, base)))).mul(base.mul(0.8).add(0.35)));
     });
     return out;
   }
@@ -176,7 +177,8 @@ export class Clouds {
 
       // Cirrus: ice fibres combed out by high winds.
       const tc = dist(CIRRUS).toVar(), pc = d.xz.mul(tc).add(vec2(this.drift.mul(2.2), this.drift.mul(-1.1))).toVar();
-      const warp = noiseLod(pc.div(74), float(0)).xy.sub(0.5).mul(16).toVar();
+      // Bent only gently: strong bending marbles the fibres into whorls no wind makes.
+      const warp = noiseLod(pc.div(110), float(3)).xy.sub(0.5).mul(9).toVar();
       const rot = vec2(pc.x.mul(0.86).add(pc.y.mul(0.5)), pc.y.mul(0.86).sub(pc.x.mul(0.5))).add(warp).toVar();
       const f1 = noiseLod(vec2(rot.x.div(92), rot.y.div(17)), float(0)).x, f2 = noiseLod(vec2(rot.x.div(41), rot.y.div(4.6)).add(0.3), float(0)).z, f3 = noiseLod(vec2(rot.x.div(15), rot.y.div(1.7)).add(0.7), float(0)).z;
       const patch_ = smoothstep(0.42, 0.68, noiseLod(pc.div(117).add(0.21), float(0)).y);

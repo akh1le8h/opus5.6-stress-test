@@ -40,15 +40,16 @@ function thrift(seed: number): THREE.BufferGeometry {
   return joinGeometry(parts);
 }
 
-function daisy(seed: number): THREE.BufferGeometry {
+/** `head`: size of the flower against its stem; tall kinds carry small ones. */
+function daisy(seed: number, head = 1): THREE.BufferGeometry {
   const r = new Rng(seed), parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 5; i++) {
-    const s = stem(r, r.range(0.6, 1.1), r.range(0.1, 0.45), 0.009), c = new THREE.Vector3(...s.top);
+    const s = stem(r, r.range(0.6, 1.1), r.range(0.1, 0.45), 0.009 * (0.3 + 0.7 * head)), c = new THREE.Vector3(...s.top);
     parts.push(s.g);
     const n = s.tilt.clone().add(new THREE.Vector3(r.gauss() * 0.25 - 0.2, 0.5, r.gauss() * 0.25)).normalize();
     const x = new THREE.Vector3(1, 0, 0).cross(n).normalize(), y = n.clone().cross(x), count = 15 + r.int(5), cup = r.range(-0.15, 0.25);
-    for (let k = 0; k < count; k++) { const a = (k / count) * 6.2832 + r.range(-0.08, 0.08); parts.push(tag(petal(c.clone().addScaledVector(x, Math.cos(a) * 0.03).addScaledVector(y, Math.sin(a) * 0.03), x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)), n, r.range(0.085, 0.11), 0.021, cup), 1)); }
-    parts.push(tag(gridGeometry(8, 3, (u, v) => { const a = u * 6.2832, q = Math.sin(v * 1.57) * 0.042, h = Math.cos(v * 1.57) * 0.026; const p = c.clone().addScaledVector(x, Math.cos(a) * q).addScaledVector(y, Math.sin(a) * q).addScaledVector(n, h); return [p.x, p.y, p.z]; }), 2));
+    for (let k = 0; k < count; k++) { const a = (k / count) * 6.2832 + r.range(-0.08, 0.08); parts.push(tag(petal(c.clone().addScaledVector(x, Math.cos(a) * 0.03 * head).addScaledVector(y, Math.sin(a) * 0.03 * head), x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)), n, r.range(0.085, 0.11) * head, 0.021 * head, cup), 1)); }
+    parts.push(tag(gridGeometry(8, 3, (u, v) => { const a = u * 6.2832, q = Math.sin(v * 1.57) * 0.042 * head, h = Math.cos(v * 1.57) * 0.026 * head; const p = c.clone().addScaledVector(x, Math.cos(a) * q).addScaledVector(y, Math.sin(a) * q).addScaledVector(n, h); return [p.x, p.y, p.z]; }), 2));
   }
   return joinGeometry(parts);
 }
@@ -68,5 +69,10 @@ export function sowFlowers(g: Ground, scene: THREE.Scene, shadows: Shadows, amou
   kind('thriftB', thrift(2), 110, [0.12, 0.2], 0.35, edge, [[0.56, 0.24, 0.38], [0.7, 0.44, 0.55]]);
   kind('daisyA', daisy(3), 260, [0.11, 0.22], 0.35, (x, z) => meadow(x, z, 4, 503), [[0.74, 0.73, 0.68], [0.78, 0.77, 0.74]]);
   kind('daisyB', daisy(4), 220, [0.1, 0.2], 0.35, (x, z) => meadow(x, z, 3.4, 504), [[0.72, 0.71, 0.66], [0.78, 0.74, 0.72]]);
+  // Ox-eye daisies and campion, tall enough to look over the grass: thickest along the lip of the bank by the tree.
+  const lip = (x: number, z: number) => g.mask('B', 0, x, z) * smooth(3.4, 0.8, Math.abs(z - 11.3 - 0.12 * (x - 9))) * smooth(17, 12, x) * (0.35 + 0.65 * smooth(-0.25, 0.35, noise2(x / 1.7, z / 1.7, 506)));
+  const tall = (x: number, z: number) => Math.min(1, lip(x, z) + 0.12 * meadow(x, z, 5, 505));
+  kind('oxeye', daisy(5, 0.5), 210, [0.4, 0.6], 0.3, tall, [[0.74, 0.73, 0.69], [0.79, 0.78, 0.75]]);
+  kind('campion', daisy(6, 0.38), 120, [0.38, 0.58], 0.3, (x, z) => tall(x, z) * smooth(-0.1, 0.4, noise2(x / 2.6, z / 2.6, 507)), [[0.6, 0.17, 0.36], [0.72, 0.34, 0.52]]);
 }
 void abs;

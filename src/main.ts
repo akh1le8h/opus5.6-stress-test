@@ -91,7 +91,13 @@ async function boot() {
   if (innerWidth < innerHeight && innerWidth <= 860) player.dip = -0.42;
   addEventListener('resize', resize);
 
-  let time = 0, last = performance.now(), slow = 0, seen = 0, told = false;
+  if (params.has('film')) {
+    const { installFilm } = await import('./app/film');
+    layer.hidden = true; installFilm(C, pipe, renderer, params.get('film') === 'tall' ? 'tall' : 'wide', Number(params.get('steps') ?? 8));
+    return;
+  }
+
+  let time = 0, last = performance.now(), slow = 0, seen = 0, told = false, drawn = 0;
   if (params.has('test')) Object.assign(window, { __play: { player, cove: C, pipe, get mode() { return mode; } } });
   const tests = bench ? installBench(C, pipe, renderer, info) : null;
   renderer.info.autoReset = false;
@@ -111,6 +117,7 @@ async function boot() {
     if (!tests) { ui.time(C.hour); ui.night((U.night.value as number) > 0.45); }
     renderer.info.reset();
     pipe.render(dt);
+    drawn++;
     if (shoot) { shoot = false; canvas.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `drift-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); ui.note('Picture saved to your downloads.', 2.5); }, 'image/png'); }
     tests?.after();
     // Say so once if this machine is struggling, and what helps.
@@ -121,8 +128,11 @@ async function boot() {
   });
   renderer.onDeviceLost = ((i: { message?: string }) => { failing = true; console.info('Graphics connection lost', i?.message); layer.hidden = false; ui.note('The graphics card dropped its connection. Reload to go on.', 3600, { label: 'Reload', run: () => location.reload() }); }) as typeof renderer.onDeviceLost;
 
-  // Draw a few frames behind the page before showing the way in.
-  await new Promise((res) => setTimeout(res, 350));
+  // Draw a few frames behind the page before showing the way in. The first ones wait for the driver to compile every
+  // shader, seconds on a new machine. A page in the background draws nothing, so do not wait for ever.
+  const queue = (renderer as unknown as { backend: { device?: GPUDevice } }).backend.device?.queue;
+  const settled = async () => { while (drawn < 4) await new Promise((res) => setTimeout(res, 50)); await queue?.onSubmittedWorkDone(); };
+  await Promise.race([settled(), new Promise((res) => setTimeout(res, 15000))]);
   ui.ready();
   if (kept.resume) { keep({ resume: false }); ui.enter(); go('menu'); }
 }

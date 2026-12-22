@@ -123,7 +123,7 @@ These drive an installed Chrome, so run `npx playwright install chrome` once if 
 | `node tools/listen.mjs` | loudness and tone of the sound mix at six places |
 | `node tools/check-dist.mjs` | serves `dist/` as plain files and times a first and a second visit |
 | `node tools/firefox.mjs [query]` | runs it in an invisible Firefox and says which graphics chip it got |
-| `node tools/film.mjs look\|shoot\|sound\|cut wide\|tall` | the showcase film, drawn offline one frame at a time: stills to judge, lossless shots, the cove's own sound for each, then the cross-faded cut (needs ffmpeg; `FFMPEG` can point to it) |
+| `node tools/film.mjs look\|rough\|shoot\|sound\|cut long\|reel` | the showcase film, one walk without cuts, drawn offline a frame at a time with the cove's own sound (needs ffmpeg; `FFMPEG` can point to it) |
 
 ## Known limits
 

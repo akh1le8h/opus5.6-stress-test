@@ -93,7 +93,7 @@ async function boot() {
 
   if (params.has('film')) {
     const { installFilm } = await import('./app/film');
-    layer.hidden = true; installFilm(C, pipe, renderer, params.get('film') === 'tall' ? 'tall' : 'wide', Number(params.get('steps') ?? 8));
+    layer.hidden = true; installFilm(C, pipe, renderer, params.get('film') === 'tall' ? 'tall' : 'wide', params.get('take') === 'reel' ? 'reel' : 'long', Number(params.get('steps') ?? 8), Number(params.get('size') ?? 1));
     return;
   }
 

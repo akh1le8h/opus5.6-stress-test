@@ -158,7 +158,13 @@ export class Gulls {
 
   get herds() { return { flying: this.fly, gull: this.stand }; }
 
-  private free(): number { for (let k = 0; k < 12; k++) { const i = this.r.int(this.perches.length); if (!this.birds.some((b) => b.perch === i)) return i; } return -1; }
+  /** Film mode: a bird stands facing `yaw` until it is let go or frightened. */
+  wait(i: number, yaw: number) { const b = this.birds[i]; Object.assign(b, { mode: 'stand', yaw, until: Infinity, t: 0, perch: i }); b.at.copy(this.perches[i]); b.vel.set(0, 0, 0); }
+  free(i: number) { this.birds[i].until = 0; }
+  at(i: number) { return this.birds[i].at.clone(); }
+  standing(i: number) { return this.birds[i].mode === 'stand'; }
+
+  private vacant(): number { for (let k = 0; k < 12; k++) { const i = this.r.int(this.perches.length); if (!this.birds.some((b) => b.perch === i)) return i; } return -1; }
 
   update(dt: number, time: number, player: THREE.Vector3, night: number) {
     const r = this.r, want = new THREE.Vector3();
@@ -166,7 +172,7 @@ export class Gulls {
       b.t += dt;
       const near = b.at.distanceTo(player);
       if (b.mode === 'stand') {
-        if (near < 3.2 || (b.t > b.until && night < 0.4)) { b.mode = 'leave'; b.t = 0; b.vel.set(Math.cos(b.yaw) * 2.5, 2.4, -Math.sin(b.yaw) * 2.5); b.perch = -1; if (near < 3.2 && r.next() < 0.6) this.onCry?.(b.at); }
+        if ((near < 3.2 && b.until !== Infinity) || (b.t > b.until && night < 0.4)) { b.mode = 'leave'; b.t = 0; b.vel.set(Math.cos(b.yaw) * 2.5, 2.4, -Math.sin(b.yaw) * 2.5); b.perch = -1; if (near < 3.2 && r.next() < 0.6) this.onCry?.(b.at); }
         if (r.next() < dt * 0.55) b.lookTo = r.range(-1.3, 1.3);
         if (r.next() < dt * 0.02 && night < 0.3) this.onCry?.(b.at);
         b.look = lerp(b.look, near < 7 ? THREE.MathUtils.clamp(wrap(Math.atan2(-(player.z - b.at.z), player.x - b.at.x) - b.yaw), -1.5, 1.5) : b.lookTo, 1 - Math.exp(-dt * 7));
@@ -175,7 +181,7 @@ export class Gulls {
         if (b.mode === 'soar') {
           want.set(cx + Math.cos(a) * b.ring, b.high + 1.6 * Math.sin(time * 0.21 + b.phase), cz + Math.sin(a) * b.ring).sub(b.at).multiplyScalar(0.9).clampLength(5.5, 9.5);
           if (night > 0.45) b.until = Math.min(b.until, b.t + 4);
-          if (b.t > b.until) { const p = this.free(); b.t = 0; b.until = r.range(14, 40); if (p >= 0 && this.perches[p].distanceTo(player) > 6) { b.mode = 'land'; b.perch = p; } }
+          if (b.t > b.until) { const p = this.vacant(); b.t = 0; b.until = r.range(14, 40); if (p >= 0 && this.perches[p].distanceTo(player) > 6) { b.mode = 'land'; b.perch = p; } }
           if (r.next() < dt * 0.035 && night < 0.3) this.onCry?.(b.at);
         } else if (b.mode === 'leave') {
           want.set(b.vel.x * 1.4, 2.6, b.vel.z * 1.4).clampLength(5, 8.5);

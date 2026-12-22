@@ -55,6 +55,8 @@ export class Solids {
     }
   }
   get slices() { return this.trunk.length; }
+  /** Middle and thickness of the trunk at a height above the sea. */
+  trunkAt(y: number) { return this.trunk.reduce((a, b) => (Math.abs((a.y0 + a.y1) / 2 - y) < Math.abs((b.y0 + b.y1) / 2 - y) ? a : b)); }
 
   /** Pushes a walker of radius `r`, feet at `y`, out of everything solid. */
   resolve(x: number, z: number, y: number, r: number, people: { x: number; z: number; y: number }[], tall = 1.72, step = 0.42): [number, number] {

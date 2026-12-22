@@ -116,6 +116,8 @@ class Actor {
 }
 
 export class Couple {
+  /** What someone is busy with. */
+  doing(who: Who) { return this.a[who].task; }
   readonly him: Person;
   readonly her: Person;
   private readonly a: Record<Who, Actor>;
@@ -259,9 +261,9 @@ export class Couple {
       }
       case 'light': {
         const at = hutToWorld([-1.93, 0.95, -2.1]), yaw = hutYaw(-0.6, 0.52);
-        return [{ to: 'lamp' }, { time: 4.2, blend: 0.8, head: 0.3, run: (t) => {
+        return [{ to: 'lamp' }, { time: 8.4, blend: 0.8, head: 0.3, run: (t) => {
           this.stand(h, PLACES.lamp, HUT.floor, yaw, t, 0.12);
-          const k = smooth(0.3, 1.3, t) * smooth(4.1, 3.2, t); h.lean = 0.04 + 0.16 * k; h.bend = 0.22 + 0.22 * k; h.nod = 0.32; h.look = 0; h.solve(); h.relax(0, 0.15, 0.4);
+          const k = smooth(0.3, 1.3, t) * smooth(8.2, 7, t); h.lean = 0.04 + 0.16 * k; h.bend = 0.22 + 0.22 * k; h.nod = 0.32; h.look = 0; h.solve(); h.relax(0, 0.15, 0.4);
           for (const s of BOTH) { const g = h.hand[s], p = at.clone().addScaledVector(h.right(), SIDE[s] * 0.055).addScaledVector(h.fwd(), -0.15).add(V(0, s === 'R' ? 0.05 : -0.09, 0)); g.at.lerp(p, k); g.elbow.copy(h.right(SIDE[s])).add(V(0, -0.8, 0)); g.aim = g.aim!.lerp(h.fwd().addScaledVector(h.right(), -SIDE[s] * 0.35), k); g.palm = g.palm!.lerp(h.right(-SIDE[s]), k); g.grip = 0.45; }
           h.gaze.copy(at).sub(h.joint('head'));
           if (t > 1.9 && !this.lit) { this.lit = true; this.onSound?.('light', at, 0.7); }
@@ -403,7 +405,8 @@ export class Couple {
     const { home } = this, cooking = this.a.her.task === 'cook' && this.a.her.place === 'stove' && !this.a.her.act?.to, ease = (v: number, to: number, r: number) => (this.first ? to : v + (to - v) * (1 - Math.exp(-dt * r)));
     if (hour > 22.3 || (hour > 6.4 && hour < 19.7)) this.lit = false;
     if (hour > 5.4 && hour < 6.4) this.lit = true;
-    home.lamp.power = ease(home.lamp.power, this.lit ? 1.1 : 0, 1.6);
+    // A fresh wick starts small and climbs.
+    home.lamp.power = this.lit && !this.first ? home.lamp.power + dt * (0.03 + home.lamp.power * 3) * Math.min(1, (1.1 - home.lamp.power) * 2) : ease(home.lamp.power, this.lit ? 1.1 : 0, 1.6);
     home.lantern.power = ease(home.lantern.power, hour > 18.8 && hour < 22.3 ? 0.75 : 0, 1.2);
     home.fire.power = ease(home.fire.power, cooking ? 0.95 : 0.22, 0.6);
     home.smoke.strength.value = ease(home.smoke.strength.value, cooking ? 1 : hour > 22.6 || hour < 5.2 ? 0.16 : 0.34, 0.25);

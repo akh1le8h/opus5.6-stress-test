@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 
-export const PORT = 5188;
+export const PORT = Number(process.env.PORT ?? 5188);
 export const BASE = `http://localhost:${PORT}/`;
 
 const alive = (url) => new Promise((res) => {

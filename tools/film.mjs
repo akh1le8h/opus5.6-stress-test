@@ -1,83 +1,100 @@
-// Renders the showcase film offline, frame by frame.
-//   node tools/film.mjs look [wide|tall] [shots 1-8, e.g. 1,4] [--at=0,.5,1]   contact sheet of stills, for judging
-//   node tools/film.mjs shoot [wide|tall] [shots] [--steps=8]                  lossless master per shot in .tmp/film
-//   node tools/film.mjs sound [wide|tall] [shots]                            what the cove sounds like along each move
-//   node tools/film.mjs cut  [wide|tall]                                       cross-fades and encodes to shots/
+// Renders the showcase film: one walk through the cove, no cuts, frame by frame.
+//   node tools/film.mjs look  long|reel [wide|tall] --at=3,12,20     stills at these seconds, tiled, for judging
+//   node tools/film.mjs rough long|reel [wide|tall] [--size=.5]      quick small version with sound, to judge the moves
+//   node tools/film.mjs shoot long|reel [wide|tall]                  full quality, in pieces that survive an interruption
+//   node tools/film.mjs sound long|reel [wide|tall]                  what the walk sounds like
+//   node tools/film.mjs cut   long|reel [wide|tall] [--end=seconds]  puts picture and sound together in shots/
 import http from 'node:http';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { openPage } from './browser.mjs';
-const [job = 'look', format = 'wide', which = '1,2,3,4,5,6,7,8', ...rest] = process.argv.slice(2), opt = Object.fromEntries([which, ...rest].filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')));
-const list = (which.startsWith('--') ? '1,2,3,4,5,6,7,8' : which).split(',').map((n) => n - 1), [W, H] = format === 'wide' ? [1920, 1080] : [1080, 1920], dir = `.tmp/film/${format}`;
-mkdirSync(dir, { recursive: true });
+const args = process.argv.slice(2), opt = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
+const [job = 'look', take = 'long', format = take === 'reel' ? 'tall' : 'wide'] = args.filter((a) => !a.startsWith('--')), dir = `.tmp/film/${take}-${format}`; mkdirSync(dir, { recursive: true });
 const KRITA = 'C:/Program Files (x86)/Steam/steamapps/common/Krita/krita/bin/ffmpeg.exe';
 const FF = process.env.FFMPEG ?? (spawnSync('ffmpeg', ['-version']).status === 0 ? 'ffmpeg' : KRITA);
-const FADE = format === 'wide' ? 1.0 : 0.75;
+const X264 = spawnSync(FF, ['-hide_banner', '-encoders']).stdout.toString().includes('libx264');
+const h264 = (rate, crf) => (X264 ? ['-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf)] : ['-c:v', 'libopenh264', '-profile:v', 'high', '-coder', 'cabac', '-rc_mode', 'bitrate', '-b:v', rate, '-g', '48']);
+const TAGS = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart'], YUV = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p';
+const QUIET = ['-hide_banner', '-loglevel', 'error', '-y'];
 
-if (job === 'cut') {
-  const meta = JSON.parse(readFileSync(`${dir}/shots.json`, 'utf8')), n = meta.length, out = opt.out ?? (format === 'wide' ? 'shots/showcase.mp4' : 'shots/reel.mp4');
-  const args = [...meta.flatMap((s) => ['-i', `${dir}/${s.name}.mkv`]), ...meta.flatMap((s) => ['-i', `${dir}/${s.name}.wav`])];
-  // Picture: dissolves, and a last touch on the whites. Sound: the same dissolves at equal power, so the sea never dips.
-  let v = '', s = '', lv = '0:v', ls = `${n}:a`, at = meta[0].frames / 24;
-  for (let i = 1; i < n; i++) {
-    at -= FADE; v += `[${lv}][${i}:v]xfade=transition=fade:duration=${FADE}:offset=${at.toFixed(4)}[v${i}];`; lv = `v${i}`; at += meta[i].frames / 24;
-    s += `[${ls}][${n + i}:a]acrossfade=d=${FADE}:c1=qsin:c2=qsin[s${i}];`; ls = `s${i}`;
-  }
-  s += `[${ls}]afade=t=in:d=0.5,afade=t=out:st=${(at - 1.5).toFixed(3)}:d=1.5`;
-  // A wave breaking at the lens is ten decibels above the rest; ease it down a little.
-  s += ',acompressor=threshold=-22dB:ratio=2.5:attack=60:release=900:knee=6';
-  const ff = (a, o) => spawnSync(FF, ['-hide_banner', '-y', ...a], { maxBuffer: 1e9, ...o }), found = ff([...args, '-filter_complex', `${s},ebur128[m]`, '-map', '[m]', '-f', 'null', '-']).stderr.toString();
-  const loud = Number(/I:\s+(-?[\d.]+) LUFS\s+Threshold/.exec(found)?.[1]); if (!Number.isFinite(loud)) { console.log(found.slice(-600)); process.exit(1); }
-  const g = `${v}[${lv}]curves=all='${opt.curve ?? '0/0 0.25/0.235 0.5/0.515 0.75/0.8 1/1'}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v];${s},volume=${(-18 - loud).toFixed(2)}dB,alimiter=limit=0.8:level=false:attack=3:release=80,aresample=48000[a]`;
-  const x264 = spawnSync(FF, ['-hide_banner', '-encoders']).stdout.toString().includes('libx264');
-  const enc = x264 ? ['-c:v', 'libx264', '-preset', 'slow', '-crf', '16'] : ['-c:v', 'libopenh264', '-profile:v', 'high', '-coder', 'cabac', '-rc_mode', 'bitrate', '-b:v', opt.rate ?? '20M', '-maxrate', '40M', '-g', '48'];
-  const p = ff(['-loglevel', 'warning', ...args, '-filter_complex', g, '-map', '[v]', '-map', '[a]', '-r', '24', ...enc, '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out], { stdio: ['ignore', 'inherit', 'inherit'] });
-  console.log(p.status === 0 ? `${out}: ${at.toFixed(2)} s, ${(statSync(out).size / 1e6).toFixed(0)} MB, sound was ${loud} LUFS` : 'CUT FAILED'); process.exit(p.status ?? 1);
+/** Joins a picture (list of inputs) with the take's sound at an even loudness. */
+function join(picture, out, rate, crf, curve = '') {
+  const wav = `${dir}/sound.wav`, soft = 'acompressor=threshold=-22dB:ratio=2.5:attack=60:release=900:knee=6';
+  const heard = spawnSync(FF, ['-hide_banner', '-i', wav, '-af', `${soft},ebur128`, '-f', 'null', '-'], { maxBuffer: 1e9 }).stderr.toString(), loud = Number(/I:\s+(-?[\d.]+) LUFS\s+Threshold/.exec(heard)?.[1]), len = Number(opt.end ?? statSync(wav).size / 8 / 48000);
+  const p = spawnSync(FF, [...QUIET, ...picture, '-i', wav, '-map', '0:v', '-map', '1:a', '-vf', `${curve}${YUV}`, '-af', `${soft},volume=${(-18 - loud).toFixed(2)}dB,alimiter=limit=0.8:level=false:attack=3:release=80,afade=t=in:d=0.6,afade=t=out:st=${(len - 2).toFixed(2)}:d=2,aresample=48000`, '-r', '24', '-t', String(len), ...h264(rate, crf), '-c:a', 'aac', '-b:a', '256k', ...TAGS, out], { stdio: ['ignore', 'inherit', 'inherit'] });
+  console.log(p.status === 0 ? `${out}: ${(statSync(out).size / 1e6).toFixed(0)} MB, sound was ${loud} LUFS` : 'JOIN FAILED'); return p.status ?? 1;
 }
+if (job === 'cut') { const n = JSON.parse(readFileSync(`${dir}/pieces.json`, 'utf8')); writeFileSync(`${dir}/list.txt`, n.map((f) => `file '${f}'`).join('\n')); process.exit(join(['-f', 'concat', '-safe', '0', '-i', `${dir}/list.txt`], opt.out ?? (take === 'reel' ? 'shots/reel.mp4' : 'shots/showcase.mp4'), opt.rate ?? '20M', 16)); }
 
 // A build of its own, so edits and other visitors cannot disturb a long render.
-const site = path.resolve(job === 'shoot' ? '.tmp/film/site' : `.tmp/film/site-${job}`), port = { shoot: 5197, sound: 5198, look: 5199 }[job];
+const id = `${job}-${take}-${format}`, site = path.resolve(`.tmp/film/site-${id}`);
 if (!opt.keep) execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', site, '--emptyOutDir', '--logLevel', 'error'], { stdio: 'inherit' });
-let sink = null;
+let sink = async () => {};
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }, server = http.createServer((q, s) => {
   if (q.method === 'POST') { const parts = []; q.on('data', (d) => parts.push(d)); q.on('end', async () => { await sink(Buffer.concat(parts)); s.end('ok'); }); return; }
-  try { const f = path.join(site, q.url.split('?')[0].replace(/^\/$/, '/index.html')); const b = readFileSync(f); s.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' }); s.end(b); } catch { s.writeHead(404); s.end(); }
+  try { const f = path.join(site, q.url.split('?')[0].replace(/^\/$/, '/index.html')), b = readFileSync(f); s.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' }); s.end(b); } catch { s.writeHead(404); s.end(); }
 });
-await new Promise((ok) => server.listen(port, '127.0.0.1', ok));
-const { browser, page, errors } = await openPage(`http://127.0.0.1:${port}/?film=${format}&q=full&steps=${opt.steps ?? (job === 'look' ? 4 : 8)}`, { width: 320, height: 180, profile: `film-${opt.profile ?? { shoot: 'a', sound: 's', look: 'b' }[job]}` });
-await page.waitForFunction(() => window.__film || window.__driftError, null, { timeout: 180000 });
-const shots = await page.evaluate(() => window.__driftError ?? window.__film.shots); if (!Array.isArray(shots)) { console.log(shots); process.exit(1); }
-if (job === 'shoot') writeFileSync(`${dir}/shots.json`, JSON.stringify(shots));
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const small = job === 'look' || job === 'rough', size = opt.size ?? (small ? '0.5' : '1'), steps = opt.steps ?? (small ? 4 : 10);
+let browser, page, errors, film;
+async function start() {
+  ({ browser, page, errors } = await openPage(`http://127.0.0.1:${server.address().port}/?film=${format}&take=${take}&q=full&steps=${steps}&size=${size}`, { width: 320, height: 180, profile: `film-${job}` }));
+  await page.waitForFunction(() => window.__film || window.__driftError, null, { timeout: 180000 });
+  film = await page.evaluate(() => window.__driftError ?? { frames: window.__film.frames, size: window.__film.size }); if (typeof film === 'string') throw new Error(film);
+}
+await start();
+const [W, H] = film.size, raw = ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`], t0 = Date.now(), spent = () => ((Date.now() - t0) / 1000).toFixed(0);
 const pull = (n) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) { const b = await window.__film.next(); await fetch('/frame', { method: 'POST', body: b }); } }, n);
-let failed = 0;
-// Smoothness of the moves themselves: turning and travel per frame, and how much they change from one frame to the next.
-for (const k of list) {
-  const p = await page.evaluate((k) => window.__film.path(k), k), turn = [], go = [];
-  for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; go.push(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])); turn.push(2 * Math.asin(Math.min(1, Math.hypot(b[3] - a[3], b[4] - a[4], b[5] - a[5]) / 2)) * 57.3); }
-  const jolt = (l) => Math.max(...l.slice(1).map((v, i) => Math.abs(v - l[i])));
-  console.log(shots[k].name.padEnd(20), `${(p.length / 24).toFixed(1)} s, fastest ${(Math.max(...go) * 24).toFixed(2)} m/s and ${(Math.max(...turn) * 24).toFixed(1)} deg/s, largest change per frame ${(jolt(go) * 24).toFixed(3)} m/s, ${(jolt(turn) * 24).toFixed(2)} deg/s`);
-}
-if (job === 'look') {
-  const at = (opt.at ?? '0,.25,.5,.75,1').split(',').map(Number), cols = at.length, w = format === 'wide' ? 640 : 360, h = Math.round((w * H) / W);
-  const ff = spawn(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', '1', '-i', '-', '-vf', `scale=${opt.full ? W : w}:${opt.full ? H : h},tile=${cols}x${list.length}`, '-frames:v', '1', '-update', '1', '-q:v', '2', opt.out ?? `${dir}/look.jpg`], { stdio: ['pipe', 'inherit', 'inherit'] });
-  sink = (b) => new Promise((ok) => ff.stdin.write(b, ok));
-  for (const k of list) for (const t of at) { await page.evaluate(([k, f, s]) => window.__film.open(k, f, s), [k, Math.round(t * (shots[k].frames - 1)), Number(opt.settle ?? 40)]); await pull(1); }
-  ff.stdin.end(); await new Promise((ok) => ff.on('close', ok));
-} else if (job === 'sound') for (const k of list) {
-  const t0 = Date.now(), got = []; sink = async (b) => { got.push(b); };
-  await page.evaluate(async (k) => { for (const ch of await window.__film.sound(k)) await fetch('/frame', { method: 'POST', body: ch }); }, k);
+const pipe = (a) => { const ff = spawn(FF, [...QUIET, ...a], { stdio: ['pipe', 'inherit', 'inherit'] }); sink = (b) => new Promise((ok) => ff.stdin.write(b, ok)); return () => { ff.stdin.end(); return new Promise((ok) => ff.on('close', ok)); }; };
+async function hear() {
+  const got = []; sink = async (b) => { got.push(b); };
+  await page.evaluate(async () => { for (const ch of await window.__film.sound()) await fetch('/frame', { method: 'POST', body: ch }); });
   const n = got[0].length / 4, both = Buffer.alloc(n * 8); for (let i = 0; i < n; i++) for (const c of [0, 1]) got[c].copy(both, i * 8 + c * 4, i * 4, i * 4 + 4);
-  const p = spawnSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', '48000', '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', `${dir}/${shots[k].name}.wav`], { input: both, stdio: ['pipe', 'inherit', 'inherit'] });
-  if (p.status !== 0) failed++;
-  console.log(`${shots[k].name} sound ${(n / 48000).toFixed(3)} s for ${(shots[k].frames / 24).toFixed(3)} s of picture, took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-} else for (const k of list) {
-  const s = shots[k], out = `${dir}/${s.name}`, t0 = Date.now(), ff = spawn(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', '24', '-i', '-', '-c:v', 'ffv1', '-level', '3', '-slices', '12', '-pix_fmt', 'gbrp', `${out}.part.mkv`], { stdio: ['pipe', 'inherit', 'inherit'] });
-  sink = (b) => new Promise((ok) => ff.stdin.write(b, ok));
-  await page.evaluate((k) => window.__film.open(k), k);
-  for (let i = 0; i < s.frames; i += 24) { await pull(Math.min(24, s.frames - i)); if (i % 72 === 0) console.log(`${s.name} ${i}/${s.frames}  ${((Date.now() - t0) / 1000 / (i + 24)).toFixed(2)} s a frame`); }
-  ff.stdin.end(); const code = await new Promise((ok) => ff.on('close', ok));
-  if (code === 0) renameSync(`${out}.part.mkv`, `${out}.mkv`); else failed++;
-  console.log(`${s.name} ${code === 0 ? 'done' : 'FAILED'} in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+  spawnSync(FF, [...QUIET, '-f', 'f32le', '-ar', '48000', '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', `${dir}/sound.wav`], { input: both, stdio: ['pipe', 'inherit', 'inherit'] });
+  console.log(`sound ${(n / 48000).toFixed(3)} s for ${(film.frames / 24).toFixed(3)} s of picture, took ${spent()} s`);
 }
-console.log('console problems:', errors.length, errors.slice(0, 3).join('\n')); await browser.close(); server.close(); process.exit(failed);
+/** How the camera moved, in numbers. */
+async function report() {
+  const { path: p, bumps, events } = await page.evaluate(() => window.__film.log()); let go = 0, turn = 0, tg = 0, tt = 0;
+  for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], dt = b[0] - a[0]; if (dt <= 0) continue; const v = Math.hypot(b[1] - a[1], b[3] - a[3]) / dt, w = (2 * Math.asin(Math.min(1, Math.hypot(b[4] - a[4], b[5] - a[5], b[6] - a[6]) / 2)) * 57.3) / dt; if (v > go) { go = v; tg = b[0]; } if (w > turn) { turn = w; tt = b[0]; } }
+  console.log(`fastest walk ${go.toFixed(2)} m/s at ${tg.toFixed(1)} s, fastest turn ${turn.toFixed(0)} deg/s at ${tt.toFixed(1)} s`); console.log('events:', events.join(' | '));
+  const seen = []; for (const b of bumps) { const l = seen[seen.length - 1]; if (l && b.t - l.to < 0.3) { l.to = b.t; l.by = Math.max(l.by, b.by); } else seen.push({ from: b.t, to: b.t, by: b.by }); } console.log('touches solid things:', seen.map((s) => `${s.from.toFixed(1)}-${s.to.toFixed(1)} s by ${(s.by * 100).toFixed(0)} cm`).join(', ') || 'never');
+  writeFileSync(`${dir}/path.json`, JSON.stringify(p));
+}
+let failed = 0;
+if (job === 'sound') { await page.evaluate(() => 0); await hear(); await report(); }
+else {
+  await page.evaluate(() => window.__film.open());
+  if (job === 'look') {
+    const at = (opt.at ?? '1,10,20,30').split(',').map((s) => Math.round(Number(s) * 24)).filter((f) => f < film.frames).sort((a, b) => a - b), cols = Number(opt.cols ?? Math.min(at.length, format === 'wide' ? 4 : 8)), w = Number(opt.w ?? (format === 'wide' ? 640 : 320)), WARM = 14;
+    const done = pipe([...raw, '-r', '1', '-i', '-', '-vf', `scale=${w}:-2,tile=${cols}x${Math.ceil(at.length / cols)}`, '-frames:v', '1', '-update', '1', '-q:v', '2', opt.out ?? `${dir}/look.jpg`]), keep = sink; let f = 0;
+    for (const t of at) { const run = Math.max(0, t - WARM - f); if (run) await page.evaluate((n) => window.__film.skip(n), run); f += run; sink = async () => {}; await pull(t - f); sink = keep; await pull(1); f = t + 1; }
+    await done(); await report(); console.log(`took ${spent()} s`);
+  } else if (job === 'rough') {
+    const done = pipe([...raw, '-r', '24', '-i', '-', '-vf', YUV, ...h264('14M', 18), ...TAGS, `${dir}/rough-silent.mp4`]);
+    for (let i = 0; i < film.frames; i += 48) { await pull(Math.min(48, film.frames - i)); if (i % 480 === 0) console.log(`${i}/${film.frames}, ${spent()} s`); }
+    failed = await done(); await report(); console.log(`picture took ${spent()} s`);
+  } else {
+    // Pieces of ten seconds. If the graphics card drops out, the page is opened again and runs, step for step, to the missing piece.
+    const PIECE = 240, n = Math.ceil(film.frames / PIECE), names = Array.from({ length: n }, (_, k) => `piece-${String(k).padStart(2, '0')}.mkv`), stamp = `${readdirSync(path.join(site, 'assets')).sort().join()} ${steps} ${size}`;
+    if (!existsSync(`${dir}/stamp.txt`) || readFileSync(`${dir}/stamp.txt`, 'utf8') !== stamp) for (const f of names) rmSync(`${dir}/${f}`, { force: true });
+    writeFileSync(`${dir}/stamp.txt`, stamp); writeFileSync(`${dir}/pieces.json`, JSON.stringify(names));
+    let at = 0, falls = 0, opened = true;
+    while (names.some((f) => !existsSync(`${dir}/${f}`)) && falls < 12) {
+      const k = names.findIndex((f) => !existsSync(`${dir}/${f}`)), first = k * PIECE; let done = null;
+      try {
+        if (!opened) { await start(); await page.evaluate(() => window.__film.open()); at = 0; opened = true; }
+        if (at < first) { const go = first - at; console.log(`running on ${go} frames to piece ${k + 1}`); await page.evaluate(([n, l]) => window.__film.resume(n, l), [go, Math.min(96, go)]); at = first; }
+        const count = Math.min(PIECE, film.frames - first); done = pipe([...raw, '-r', '24', '-i', '-', '-c:v', 'ffv1', '-level', '3', '-slices', '12', '-pix_fmt', 'gbrp', `${dir}/part.mkv`]);
+        for (let i = 0; i < count; i += 24) await pull(Math.min(24, count - i));
+        if ((await done()) !== 0) throw new Error('could not write the piece');
+        renameSync(`${dir}/part.mkv`, `${dir}/${names[k]}`); at = first + count; console.log(`${names[k]} (${k + 1} of ${n}), ${(Number(spent()) / 60).toFixed(1)} min`);
+      } catch (e) { falls++; opened = false; console.log(`fell over (${falls}): ${String(e.message).slice(0, 120)}`); await done?.().catch(() => {}); await browser.close().catch(() => {}); await new Promise((ok) => setTimeout(ok, 15000)); }
+    }
+    failed = names.some((f) => !existsSync(`${dir}/${f}`)) ? 1 : 0; if (opened) await report();
+  }
+}
+console.log('console problems:', errors.length, errors.slice(0, 3).join('\n')); await browser.close(); server.close();
+if (job === 'rough' && opt.join) failed ||= join(['-i', `${dir}/rough-silent.mp4`], `${dir}/rough.mp4`, '14M', 18);
+process.exit(failed);

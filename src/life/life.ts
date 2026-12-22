@@ -18,7 +18,7 @@ import type { Herd } from './rig';
 
 export class Life {
   readonly gulls: Gulls;
-  private readonly crabs: Crabs;
+  readonly crabs: Crabs;
   private readonly fish: Shoals;
   private readonly flutter: Flutterers;
   private readonly glow: Fireflies;

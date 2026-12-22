@@ -75,6 +75,11 @@ export class Crabs {
 
   get herds() { return { crab: this.herd }; }
 
+  /** Film mode: a crab stays at its meal in one place until it is let go or frightened. */
+  wait(i: number, x: number, z: number, yaw: number) { Object.assign(this.list[i], { x, z, tx: x, tz: z, yaw, go: Infinity, t: 0, speed: 0 }); }
+  free(i: number) { this.list[i].go = 0; }
+  at(i: number) { const c = this.list[i]; return new THREE.Vector3(c.x, this.ground.at(c.x, c.z), c.z); }
+
   private spot(): [number, number] {
     for (let k = 0; k < 40; k++) { const x = this.r.range(-11, 0.5), z = this.r.range(-17, 17), y = this.ground.at(x, z); if (y > 0.1 && y < 0.72 && ROCKS.every((q) => Math.hypot(x - q.x, z - q.z) > q.r + 0.15)) return [x, z]; }
     return [-2.5, 0];
@@ -83,7 +88,7 @@ export class Crabs {
   update(dt: number, time: number, player: THREE.Vector3) {
     this.list.forEach((c, i) => {
       c.t += dt;
-      const dp = Math.hypot(player.x - c.x, player.z - c.z), dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz), scared = dp < 1.5 && player.y - this.ground.at(c.x, c.z) < 3;
+      const dp = Math.hypot(player.x - c.x, player.z - c.z), dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz), scared = c.go !== Infinity && dp < 1.5 && player.y - this.ground.at(c.x, c.z) < 3;
       if (scared) { const a = Math.atan2(c.z - player.z, c.x - player.x) + this.r.range(-0.4, 0.4), x = c.x + Math.cos(a) * 1.6, z = c.z + Math.sin(a) * 1.6; if (this.ground.at(x, z) > -0.12) { c.tx = x; c.tz = z; } c.go = 0; }
       if (d < 0.03) { if (c.t > c.go) { const [x, z] = this.spot(), k = Math.min(1, 1.8 / Math.hypot(x - c.x, z - c.z)); c.tx = lerp(c.x, x, k); c.tz = lerp(c.z, z, k); c.t = 0; c.go = this.r.range(2, 9); } }
       const want = d < 0.03 ? 0 : (scared ? 1.0 : 0.2) * Math.min(1, d * 8);
